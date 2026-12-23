@@ -369,7 +369,12 @@ customElements.whenDefined('math-field').then(() => {
       [key('x'), key('y'), key('='), key('\\neq'), key('\\le'), key('\\ge'), key('\\pm'), key('\\implies')],
       [key('\\log_b', '\\log_{#?}\\left(#?\\right)', 'log with a base'), key('\\ln'), key('e'), key('\\pi'),
        { label: 'System', width: 2, tooltip: 'system of equations', insert: '\\begin{cases}' + P + '\\\\ ' + P + '\\end{cases}' }],
-      [column('+', 'column addition'), column('-', 'column subtraction'), column('\\times', 'column multiplication')]
+      [column('+', 'column addition'), column('-', 'column subtraction'), column('\\times', 'column multiplication'),
+       // quotient on top, divisor ) dividend under a bar, then two subtract-and-bring-down steps
+       { label: 'Long ÷', width: 2, tooltip: 'long division',
+         insert: '\\begin{array}{r}' + P + '\\\\ ' + P + '\\overline{)' + P + '}'
+           + ('\\\\ \\underline{-' + P + '}\\\\ ' + P).repeat(2) + '\\end{array}' },
+       { label: 'Add row', width: 2, tooltip: 'add a row below', command: 'addRowAfter' }]
     ] },
     { label: 'Calculus', rows: [
       [key('\\int', '\\int #0 \\, dx', 'integral'), key('\\int_a^b', '\\int_{#?}^{#?} #? \\, dx', 'definite integral'),
