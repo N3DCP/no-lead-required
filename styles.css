@@ -1,0 +1,255 @@
+/* Theme colors. Change these to restyle the page. */
+/* The Background and Worksheet pickers override --page and --paper. */
+:root {
+  --paper: #ffffff;
+  --ink: #1a1a1a;
+  --line: #d4cfc4;
+  --accent: #15803d;
+  --accent-soft: #dcfce7;
+  --toolbar-bg: #050805;
+  --toolbar-text: #f1f5f9;
+  --font: "Segoe UI", system-ui, -apple-system, sans-serif;
+}
+
+* { box-sizing: border-box; margin: 0; padding: 0; }
+
+body {
+  font-family: var(--font);
+  background: var(--page, #0b140e);
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 20px 12px 160px;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.paper {
+  width: 100%;
+  max-width: 720px;
+  min-height: 900px;
+  background: var(--paper);
+  color: var(--ink);
+  border-radius: 4px;
+  box-shadow: 0 8px 30px rgba(0,0,0,0.35);
+  padding: 48px 40px 60px;
+  position: relative;
+}
+
+.header-line {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  margin-bottom: 16px;
+}
+
+.header-line h1 { font-size: 1.15rem; font-weight: 600; }
+
+.date { font-size: 0.9rem; opacity: 0.6; }
+.who { border: 0; background: transparent; color: inherit; font: inherit; width: 30%; min-width: 0; }
+.swatch { gap: 8px; font-size: 0.95rem; }
+.swatch input { width: 32px; height: 32px; border: 0; background: none; cursor: pointer; }
+
+/* The writing area: a stack of borderless math lines */
+#sheet { min-height: 260px; cursor: text; }
+figure { max-width: 420px; margin: 16px 0; break-inside: avoid; }
+figure svg { width: 100%; display: block; }
+figcaption { font-size: 0.85rem; }
+
+math-field {
+  display: block;
+  width: 100%;
+  font-size: 1.55rem;
+  padding: 2px 0;
+  background: transparent;
+  border: none;
+  outline: none;
+  color: var(--ink);
+  --caret-color: var(--accent);
+  --selection-background-color: var(--accent-soft);
+  --contains-highlight-background-color: transparent;
+}
+
+/* Menu and keyboard icons show only on the line being typed */
+math-field:not(.current)::part(menu-toggle),
+math-field:not(.current)::part(virtual-keyboard-toggle) { visibility: hidden; }
+
+/* Toolbar */
+/* Action bar fixed to the bottom of the screen */
+.toolbar {
+  position: fixed;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  background: var(--toolbar-bg);
+  color: var(--toolbar-text);
+  padding: 12px 14px 20px;
+  z-index: 50;
+  max-height: 45vh;
+  overflow-y: auto;
+  box-shadow: 0 -4px 24px rgba(0,0,0,0.4);
+}
+
+.toolbar-inner {
+  max-width: 720px;
+  margin: 0 auto;
+}
+
+.toolbar-label {
+  font-size: 0.72rem;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: #94a3b8;
+  margin-bottom: 8px;
+}
+
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+  margin-bottom: 9px;
+}
+
+.tool {
+  min-height: 48px;
+  min-width: 52px;
+  padding: 0 12px;
+  background: var(--btn, #0b140e);
+  border: 1px solid var(--edge, #166534);
+  border-radius: 9px;
+  color: var(--toolbar-text);
+  font-size: 1.05rem;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  user-select: none;
+}
+
+.tool:hover, .tool:focus {
+  background: var(--edge, #166534);
+  border-color: var(--bright, #22c55e);
+  }
+.tool:focus-visible, button:focus-visible, input:focus-visible { outline: 3px solid #facc15; outline-offset: 2px; }
+
+.tool:active { transform: scale(0.96); }
+
+.tool.wide {
+  min-width: 90px;
+  font-size: 0.95rem;
+}
+
+.tool.primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: white;
+  font-weight: 600;
+}
+
+.tool.danger {
+  background: transparent;
+  border-color: #7f1d1d;
+  color: #fca5a5;
+}
+
+.actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 4px;
+  flex-wrap: wrap;
+}
+
+dialog { margin: auto; border: 0; border-radius: 10px; padding: 20px; width: min(360px, 92vw); }
+dialog input { display: block; width: 100%; margin: 4px 0 12px; padding: 8px; font: inherit; }
+dialog button { width: 100%; margin-top: 8px; }
+dialog input[type=checkbox] { display: inline; width: auto; }
+
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+
+/* Math keyboard follows the Background color */
+body, body .ML__keyboard {
+  --keyboard-background: var(--page, #0b140e) !important;
+  --keyboard-border: var(--bright, var(--bright, #22c55e)) !important;
+  --keyboard-accent-color: var(--bright, var(--bright, #22c55e)) !important;
+  --keycap-background: color-mix(in srgb, var(--page, #0b140e) 85%, var(--kb-text, white)) !important;
+  --keycap-background-hover: color-mix(in srgb, var(--page, #0b140e) 65%, var(--bright, #22c55e)) !important;
+  --keycap-secondary-background: color-mix(in srgb, var(--page, #0b140e) 70%, var(--bright, #22c55e)) !important;
+  --keycap-secondary-background-hover: color-mix(in srgb, var(--page, #0b140e) 55%, var(--bright, #22c55e)) !important;
+  --keycap-text: var(--kb-text, #f5f5f5) !important;
+  --keycap-secondary-text: var(--kb-text, #f5f5f5) !important;
+  --keycap-shift-text: var(--kb-text, #f5f5f5) !important;
+  --keyboard-toolbar-text: var(--kb-text, #f5f5f5) !important;
+  --keyboard-toolbar-text-active: var(--bright, var(--bright, #22c55e)) !important;
+}
+
+/* Print / PDF: hide the controls and use black on white */
+@media print {
+  body { padding: 0 !important; }
+  .who::placeholder { color: transparent; }
+  dialog, figure button { display: none !important; }
+  :root { --paper: white !important; --ink: black !important; }
+  body { background: white; padding: 0; }
+  .toolbar { display: none !important; }
+  math-field::part(menu-toggle),
+  math-field::part(virtual-keyboard-toggle) { display: none; }
+  .paper {
+    box-shadow: none;
+    max-width: none;
+    min-height: auto;
+    padding: 0.6in 0.75in;
+  }
+}
+
+@media (max-width: 600px) {
+  .paper {
+    padding: 32px 18px 50px;
+    min-height: 80vh;
+  }
+  math-field { font-size: 1.35rem; }
+  .tool { min-height: 46px; min-width: 48px; }
+}
+
+/* Typing on a PDF */
+.page { position: relative; margin-bottom: 16px; container-type: inline-size; break-after: page; }
+.page canvas { display: block; width: 100%; cursor: crosshair; box-shadow: 0 0 6px rgba(0,0,0,0.25); }
+.page math-field { position: absolute; width: auto; min-width: 8%; font-size: 2.4cqw; padding: 0; color: #111; }
+.page math-field:focus-within { background: rgba(220, 252, 231, 0.9); }
+.pdf-only, body.pdf-open :is(.header-line, #sheet, #graphs, #newLineBtn, #undoBtn, #redoBtn, #sheetsBtn, #graphBtn, #clearBtn) { display: none !important; }
+body.pdf-open .pdf-only { display: flex !important; }
+body.pdf-open .paper { padding: 12px; }
+@media print {
+  body.pdf-open .paper { padding: 0; }
+  .page { margin: 0; width: min(100%, calc(9.5in * var(--ratio))); }
+  .page canvas { box-shadow: none; }
+}
+
+/* Document title, typed straight onto the page */
+.header-line h1 { flex: 1; min-width: 0; }
+#docTitle { width: 100%; border: 0; background: transparent; color: inherit; font: inherit; }
+
+/* Room for tall keyboard symbols */
+body, body .ML__keyboard { --keycap-height: 56px !important; }
+
+/* High contrast: highlighted things are black on yellow */
+body.high-contrast .tool:is(:hover, :focus, :active) { background: #ffff00; border-color: #ffff00; color: #000000; }
+body.high-contrast .tool select { background: #000000; color: #ffffff; }
+body.high-contrast, body.high-contrast .ML__keyboard {
+  --keyboard-accent-color: #0000cc !important;
+  --keycap-background-hover: #333333 !important;
+  --keycap-secondary-background-hover: #333333 !important;
+}
+
+/* Keyboard open: only the buttons needed while typing */
+.math-field-scroll, math-field { scroll-margin-bottom: 45vh; }
+body.kb-open .toolbar { padding: 6px 10px; }
+body.kb-open .toolbar .tool:not(#keyboardBtn, #newLineBtn, #textBtn, #undoBtn, #addBoxBtn) { display: none !important; }
+body.kb-open .tool { min-height: 34px; }
+
+/* Laptops and other short screens */
+@media (max-height: 850px) and (min-width: 700px) {
+  .paper { padding-top: 24px; }
+  .toolbar { padding: 8px 10px; }
+  .tool { min-height: 36px; font-size: 0.9rem; }
+  .tool.wide { min-width: 72px; }
+  body, body .ML__keyboard { --keycap-height: 46px !important; }
+}

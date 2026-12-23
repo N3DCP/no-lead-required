@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<!--
+  No Lead Required
+  Created by Lucas Moeller with the assistance of generative AI.
+
+  Lucas has cerebral palsy and built this tool so that he can complete
+  his math coursework digitally, without the need for handwriting.
+
+  Math input is powered by MathLive (MIT License).
+-->
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A//www.w3.org/2000/svg%27%20viewBox%3D%270%200%2064%2064%27%3E%3Crect%20width%3D%2764%27%20height%3D%2764%27%20rx%3D%2714%27%20fill%3D%27%23050805%27/%3E%3Crect%20x%3D%272%27%20y%3D%272%27%20width%3D%2760%27%20height%3D%2760%27%20rx%3D%2712%27%20fill%3D%27none%27%20stroke%3D%27%2322c55e%27%20stroke-width%3D%273%27/%3E%3Cg%20fill%3D%27none%27%20stroke%3D%27%234ade80%27%20stroke-linecap%3D%27round%27%20stroke-linejoin%3D%27round%27%3E%3Cpath%20d%3D%27M10%2036h7l7%2015%2011-35h19%27%20stroke-width%3D%2710%27%20opacity%3D%27.3%27/%3E%3Cpath%20d%3D%27M10%2036h7l7%2015%2011-35h19%27%20stroke-width%3D%275%27/%3E%3Cpath%20d%3D%27M38%2029l13%2017M51%2029L38%2046%27%20stroke-width%3D%274%27/%3E%3C/g%3E%3C/svg%3E" />
+  <title>No Lead Required</title>
+
+  <!-- MathLive, pinned so an update cannot change the page -->
+  <script defer src="https://cdn.jsdelivr.net/npm/mathlive@0.105.3/mathlive.min.js"></script>
+
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+
+  <!-- The paper: header, written lines (#sheet), then graphs (#graphs) -->
+  <main class="paper" aria-label="Worksheet">
+    <div class="header-line">
+      <h1><input id="docTitle" aria-label="Document title" placeholder="Untitled"></h1>
+      <input class="who" id="nameIn" placeholder="Name" aria-label="Name">
+      <input class="who" id="classIn" placeholder="Class" aria-label="Class">
+      <span class="date" id="dateLabel"></span>
+    </div>
+
+    <div id="sheet"></div>
+    <div id="graphs"></div>
+    <div id="pdfPages"></div>
+    <input type="file" id="pdfIn" accept="application/pdf" hidden>
+  </main>
+  <div class="sr-only" id="say" role="status"></div>
+
+  <!-- Pop-up windows, opened from the bottom bar -->
+  <dialog id="emailBox" aria-label="Email your work">
+    <form method="dialog">
+      <label>Professor's email <input type="email" id="emailTo"></label>
+      <label>Subject <input type="text" id="emailSubject"></label>
+      <button class="tool" type="button" id="pdfStep">1. Save as PDF</button>
+      <button class="tool primary" type="button" id="mailStep">2. Open email, then attach the PDF</button>
+      <button class="tool">Close</button>
+    </form>
+  </dialog>
+
+  <dialog id="graphBox" aria-label="Draw a graph">
+    <form method="dialog">
+      <label>Equations (separate a system with ;) <input type="text" id="eqIn" placeholder="y > x; y <= 4"></label>
+      <label>Points <input type="text" id="ptsIn" placeholder="(1,2) (2,2)"></label>
+      <label><input type="checkbox" id="joinIn"> Connect the points</label>
+      <label><input type="checkbox" id="dotIn"> Dotted line</label>
+      <button class="tool primary" type="button" id="plotBtn">Draw graph</button>
+      <button class="tool">Close</button>
+    </form>
+  </dialog>
+
+  <dialog id="sheetBox" aria-label="Worksheets">
+    <form method="dialog">
+      <label>Open worksheet <select id="sheetPick" style="width:100%;padding:8px;margin:4px 0 12px"></select></label>
+      <label>Name <input type="text" id="sheetName"></label>
+      <button class="tool primary" type="button" id="newSheet">New worksheet</button>
+      <button class="tool" type="button" id="deleteSheet">Delete this worksheet</button>
+      <button class="tool" type="button" id="backupBtn">Download backup file</button>
+      <label>Restore from backup <input type="file" id="restoreIn" accept=".json"></label>
+      <button class="tool">Close</button>
+    </form>
+  </dialog>
+
+  <!-- Bottom bar. Math symbols live on the pop-up keyboard, set up in the script. -->
+  <dialog id="keysBox" aria-label="Keyboard shortcuts">
+    <form method="dialog">
+      <label>Press the keys <input type="text" id="comboIn" placeholder="e.g. Alt+F" readonly></label>
+      <label>Symbol <select id="symbolPick" style="width:100%;padding:8px;margin:4px 0"></select></label>
+      <button class="tool primary" type="button" id="bindBtn">Add shortcut</button>
+      <ul id="keyList" style="list-style:none;margin-top:8px"></ul>
+      <button class="tool">Close</button>
+    </form>
+  </dialog>
+
+  <div class="toolbar" role="region" aria-label="Math tools">
+    <div class="toolbar-inner">
+      <div class="actions">
+        <button class="tool wide primary" id="newLineBtn" type="button">↓ New line</button>
+        <button class="tool wide" id="undoBtn" type="button">Undo</button>
+        <button class="tool wide" id="redoBtn" type="button">Redo</button>
+        <button class="tool wide" id="sheetsBtn" type="button">Worksheets</button>
+        <label class="tool wide swatch">Theme <select id="themePick"></select></label>
+        <button class="tool wide" id="openPdfBtn" type="button">Open PDF</button>
+        <button class="tool wide pdf-only" id="addBoxBtn" type="button">Add box</button>
+        <button class="tool wide pdf-only" id="closePdfBtn" type="button">Close PDF</button>
+        <button class="tool wide" id="keysBtn" type="button">Shortcuts</button>
+        <button class="tool wide" id="textBtn" type="button">Text</button>
+        <button class="tool wide" id="keyboardBtn" type="button">Math keyboard</button>
+        <button class="tool wide" id="copyBtn" type="button">Copy</button>
+        <button class="tool wide danger" id="clearBtn" type="button">Clear</button>
+        <button class="tool wide" id="graphBtn" type="button">Graph</button>
+        <button class="tool wide" id="emailBtn" type="button">Email</button>
+        <button class="tool wide" id="printBtn" type="button">Print / PDF</button>
+        <label class="tool wide swatch">Background <input type="color" id="pageColor" value="#0b140e"></label>
+        <label class="tool wide swatch">Worksheet <input type="color" id="paperColor" value="#ffffff"></label>
+      </div>
+    </div>
+  </div>
+
+  <script src="script.js"></script>
+  <script src="pdf-worksheet.js"></script>
+  <script src="shortcuts.js"></script>
+</body>
+</html>

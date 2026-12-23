@@ -1,0 +1,117 @@
+// --- Typing on top of a PDF worksheet ---
+// Pages are drawn with PDF.js. Each answer is a <math-field> placed by
+// percentage, so it stays put at any screen or print size.
+// The PDF itself is not stored, only your answers: reopen the file to get them back.
+(() => {
+  const PDFJS = 'https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/';
+  const holder = document.getElementById('pdfPages');
+  const picker = document.getElementById('pdfIn');
+  let storeKey = '';
+  let sheetTitle = '';                 // tab title to restore on close
+
+  function saveBoxes() {
+    const boxes = [...holder.querySelectorAll('math-field')].map(f => ({
+      page: Number(f.parentNode.dataset.page), x: Number(f.dataset.x), y: Number(f.dataset.y), value: f.value
+    }));
+    try { localStorage.setItem(storeKey, JSON.stringify(boxes)); }
+    catch (e) { announce('Could not save. Print to PDF before closing.'); }
+  }
+
+  function place(f, x, y) {
+    f.dataset.x = Math.max(0, Math.min(90, x));
+    f.dataset.y = Math.max(0, Math.min(97, y));
+    f.style.left = f.dataset.x + '%';
+    f.style.top = f.dataset.y + '%';
+  }
+
+  function addBox(page, x, y, value = '') {
+    const f = document.createElement('math-field');
+    page.appendChild(f);
+    f.mathVirtualKeyboardPolicy = 'manual';
+    f.mathModeSpace = '\\:';
+    f.value = value;
+    place(f, x, y);
+    f.setAttribute('aria-label', 'Answer on page ' + page.dataset.page + '. Alt plus arrow keys moves it.');
+    f.addEventListener('focusin', () => active = f);
+    f.addEventListener('input', saveBoxes);
+    f.addEventListener('keydown', e => {
+      const move = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
+      if (e.altKey && move) {
+        place(f, Number(f.dataset.x) + move[0], Number(f.dataset.y) + move[1]);
+      } else if (e.key === 'Backspace' && f.value === '') {
+        f.remove();
+        announce('Answer box removed');
+      } else return;
+      e.preventDefault();
+      e.stopPropagation();
+      saveBoxes();
+    }, { capture: true });
+    return f;
+  }
+
+  async function openPdf(file) {
+    const pdfjs = await import(PDFJS + 'build/pdf.min.mjs');
+    pdfjs.GlobalWorkerOptions.workerSrc = PDFJS + 'build/pdf.worker.min.mjs';
+    const doc = await pdfjs.getDocument({
+      data: await file.arrayBuffer(),
+      standardFontDataUrl: PDFJS + 'standard_fonts/',
+      cMapUrl: PDFJS + 'cmaps/', cMapPacked: true
+    }).promise;
+
+    const pages = [];
+    for (let n = 1; n <= doc.numPages; n++) {
+      const pdfPage = await doc.getPage(n);
+      const viewport = pdfPage.getViewport({ scale: 2 });   // 2x keeps print sharp
+      const page = document.createElement('div');
+      const canvas = document.createElement('canvas');
+      page.className = 'page';
+      page.dataset.page = n;
+      page.style.setProperty('--ratio', viewport.width / viewport.height);
+      canvas.width = viewport.width;
+      canvas.height = viewport.height;
+      canvas.setAttribute('role', 'img');
+      const words = (await pdfPage.getTextContent()).items.map(i => i.str).join(' ');
+      canvas.setAttribute('aria-label', 'Page ' + n + '. ' + words);
+      await pdfPage.render({ canvasContext: canvas.getContext('2d'), viewport }).promise;
+      page.appendChild(canvas);
+      canvas.addEventListener('click', e => {
+        const r = canvas.getBoundingClientRect();
+        go(addBox(page, (e.clientX - r.left) / r.width * 100, (e.clientY - r.top) / r.height * 100 - 1.5));
+      });
+      pages.push(page);
+    }
+
+    holder.replaceChildren(...pages);
+    if (!document.body.classList.contains('pdf-open')) sheetTitle = document.title;
+    document.title = file.name.replace(/\.pdf$/i, '') + ' - ' + SITE_NAME;
+    document.body.classList.add('pdf-open');
+    active = null;
+    storeKey = KEY + '-pdf:' + file.name + ':' + file.size;
+    let saved = [];
+    try { saved = JSON.parse(localStorage.getItem(storeKey)) || []; } catch (e) {}
+    saved.forEach(b => pages[b.page - 1] && addBox(pages[b.page - 1], b.x, b.y, b.value));
+    announce('PDF opened, ' + pages.length + ' pages');
+  }
+
+  document.getElementById('openPdfBtn').addEventListener('click', () => picker.click());
+  picker.addEventListener('change', async () => {
+    const file = picker.files[0];
+    picker.value = '';
+    if (!file) return;
+    try { await openPdf(file); }
+    catch (e) { console.error(e); alert('Could not open that PDF'); }
+  });
+
+  // For keyboard users: add a box near the top of the page on screen
+  document.getElementById('addBoxBtn').addEventListener('click', () => {
+    const page = [...holder.children].find(p => p.getBoundingClientRect().bottom > 120) || holder.lastElementChild;
+    go(addBox(page, 40, -page.getBoundingClientRect().top / page.clientHeight * 100 + 10));
+  });
+
+  document.getElementById('closePdfBtn').addEventListener('click', () => {
+    holder.replaceChildren();
+    document.body.classList.remove('pdf-open');
+    document.title = sheetTitle;
+    go(lastLine());
+  });
+})();
