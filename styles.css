@@ -253,11 +253,3 @@ body.kb-open .tool { min-height: 34px; }
   .tool.wide { min-width: 72px; }
   body, body .ML__keyboard { --keycap-height: 46px !important; }
 }
-
-/* Phones held upright: title on its own row, then name, class and date */
-@media (max-width: 600px) {
-  .header-line { flex-wrap: wrap; gap: 6px 10px; }
-  .header-line h1 { flex: 1 0 100%; }
-  .header-line .who { flex: 1 1 0; width: 0; min-width: 0; }
-  .header-line .date { white-space: nowrap; }
-}
