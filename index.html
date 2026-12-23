@@ -44,7 +44,19 @@
       <label>Professor's email <input type="email" id="emailTo"></label>
       <label>Subject <input type="text" id="emailSubject"></label>
       <button class="tool" type="button" id="pdfStep">1. Save as PDF</button>
-      <button class="tool primary" type="button" id="mailStep">2. Open email, then attach the PDF</button>
+      <label>Send with
+        <select id="mailWith" style="width:100%;padding:8px;margin:4px 0">
+          <option value="app">My device's email app</option>
+          <option value="gmail">Gmail</option>
+          <option value="school">Outlook (school or work)</option>
+          <option value="outlook">Outlook.com (personal)</option>
+        </select>
+      </label>
+      <button class="tool primary" type="button" id="mailStep">2. Open draft, then attach the PDF</button>
+      <div id="shareRow" hidden>
+        <label>Or pick the saved PDF to share it already attached <input type="file" id="shareFile" accept="application/pdf"></label>
+        <button class="tool" type="button" id="shareStep">Share PDF (copies the address to paste)</button>
+      </div>
       <button class="tool">Close</button>
     </form>
   </dialog>

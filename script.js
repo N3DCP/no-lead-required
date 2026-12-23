@@ -442,149 +442,40 @@ customElements.whenDefined('math-field').then(() => {
     box.showModal();
   });
   document.getElementById('pdfStep').addEventListener('click', () => window.print());
-  document.getElementById('mailStep').addEventListener('click', () => {
-    if (!to.checkValidity()) { to.reportValidity(); return; }
-    try { localStorage.setItem(KEY + '-prof', to.value); } catch (e) {}
-    const body = 'Hello,\n\nMy math work is attached as a PDF.\n\nThank you';
-    location.href = 'mailto:' + encodeURIComponent(to.value).replace('%40', '@') +
-      '?subject=' + encodeURIComponent(subject.value) + '&body=' + encodeURIComponent(body);
-  });
-
-  // Saved worksheets, undo and redo
-  // --- Saved worksheets, undo and redo ---
-  // db holds every worksheet. past and future hold snapshots for Undo and Redo.
-  const STORE = KEY + '-sheets';
-  const snapshot = () => ({ lines: lines().map(f => f.value), graphs: readGraphs().slice() });
-  const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
-  let db = null;
-  try { db = JSON.parse(localStorage.getItem(STORE)); } catch (e) {}
-  let past = [], future = [], now, warned = false;
-
-  function persist() {
-    // Show the worksheet's name in the browser tab
-    document.title = (db.list[db.current].title.trim() || 'Untitled') + ' - ' + SITE_NAME;
-    const heading = document.getElementById('docTitle');
-    if (document.activeElement !== heading) heading.value = db.list[db.current].title;
-    try { localStorage.setItem(STORE, JSON.stringify(db)); }
-    catch (e) {
-      if (!warned) alert('This browser could not save your work. Save a PDF before closing.');
-      warned = true;
-    }
-  }
-
-  function apply(state) {
-    sheet.replaceChildren();
-    active = null;
-    (state.lines.length ? state.lines : ['']).forEach(v => addLine(sheet.lastElementChild, v));
-    graphs = state.graphs.slice();
-    showGraphs();
-    go(lastLine());
-    clearTimeout(saveTimer);       // loading is not an edit
-    saveTimer = null;
-  }
-
-  function keep() {
-    Object.assign(db.list[db.current], snapshot());
-    persist();
-  }
-
-  commit = () => {
-    const next = JSON.stringify(snapshot());
-    if (next === now) return;
-    past.push(now);
-    if (past.length > 100) past.shift();
-    future = [];
-    now = next;
-    keep();
+  const mailWith = document.getElementById('mailWith');
+  try { mailWith.value = localStorage.getItem(KEY + '-mail') || 'app'; } catch (e) {}
+  const note = 'Hello,\n\nMy math work is attached as a PDF.\n\nThank you';
+  const remember = () => {
+    try {
+      localStorage.setItem(KEY + '-prof', to.value);
+      localStorage.setItem(KEY + '-mail', mailWith.value);
+    } catch (e) {}
   };
 
-  function open(id) {
-    db.current = id;
-    apply(db.list[id]);
-    past = []; future = [];
-    now = JSON.stringify(snapshot());
-    persist();
-  }
-
-  function step(from, to, word) {
-    flush();
-    if (!from.length) { announce('Nothing to ' + word); return; }
-    to.push(now);
-    now = from.pop();
-    apply(JSON.parse(now));
-    keep();
-    announce(word + ' done');
-  }
-  document.getElementById('undoBtn').addEventListener('click', () => step(past, future, 'undo'));
-  document.getElementById('redoBtn').addEventListener('click', () => step(future, past, 'redo'));
-  window.addEventListener('pagehide', flush);
-
-  if (db && db.list && db.list[db.current]) open(db.current);
-  else {                                 // first run: keep the work already on the page
-    const id = newId();
-    db = { current: id, list: { [id]: { title: 'Worksheet 1', ...snapshot() } } };
-    now = JSON.stringify(snapshot());
-    persist();
-  }
-
-  document.getElementById('docTitle').addEventListener('input', e => {
-    db.list[db.current].title = e.target.value;
-    persist();
+  // Opens a draft in the user's own email. No server is involved.
+  document.getElementById('mailStep').addEventListener('click', () => {
+    if (!to.value || !to.checkValidity()) { alert("Enter your professor's email address"); return; }
+    remember();
+    const [who, su, body] = [to.value, subject.value, note].map(encodeURIComponent);
+    const links = {
+      gmail: `https://mail.google.com/mail/?view=cm&fs=1&to=${who}&su=${su}&body=${body}`,
+      school: `https://outlook.office.com/mail/deeplink/compose?to=${who}&subject=${su}&body=${body}`,
+      outlook: `https://outlook.live.com/mail/0/deeplink/compose?to=${who}&subject=${su}&body=${body}`
+    };
+    if (links[mailWith.value]) window.open(links[mailWith.value], '_blank', 'noopener');
+    else location.href = `mailto:${who.replace('%40', '@')}?subject=${su}&body=${body}`;
   });
 
-  const pick = document.getElementById('sheetPick');
-  const title = document.getElementById('sheetName');
-  function listSheets() {
-    pick.replaceChildren(...Object.entries(db.list).map(([id, d]) => new Option(d.title, id)));
-    pick.value = db.current;
-    title.value = db.list[db.current].title;
-  }
-  function addSheet(name, state) {
-    const id = newId();
-    db.list[id] = { title: name, lines: state.lines, graphs: state.graphs };
-    return id;
-  }
-  document.getElementById('sheetsBtn').addEventListener('click', () => {
-    flush(); listSheets(); document.getElementById('sheetBox').showModal();
-  });
-  pick.addEventListener('change', () => { flush(); open(pick.value); listSheets(); });
-  title.addEventListener('input', () => {
-    db.list[db.current].title = title.value;
-    pick.selectedOptions[0].textContent = title.value;
-    persist();
-  });
-  document.getElementById('newSheet').addEventListener('click', () => {
-    flush();
-    open(addSheet('Worksheet ' + (Object.keys(db.list).length + 1), { lines: [''], graphs: [] }));
-    listSheets();
-  });
-  document.getElementById('deleteSheet').addEventListener('click', () => {
-    if (!confirm('Delete "' + db.list[db.current].title + '"? This cannot be undone.')) return;
-    flush();
-    delete db.list[db.current];
-    open(Object.keys(db.list)[0] || addSheet('Worksheet 1', { lines: [''], graphs: [] }));
-    listSheets();
-  });
-  document.getElementById('backupBtn').addEventListener('click', () => {
-    flush();
-    const link = document.createElement('a');
-    link.href = URL.createObjectURL(new Blob([JSON.stringify(db)], { type: 'application/octet-stream' }));
-    link.download = 'worksheets-backup.nlr';
-    link.click();
-    setTimeout(() => URL.revokeObjectURL(link.href), 1000);
-  });
-  // Restoring adds copies, so nothing already saved is overwritten
-  document.getElementById('restoreIn').addEventListener('change', async e => {
-    try {
-      const found = Object.values(JSON.parse(await e.target.files[0].text()).list)
-        .filter(d => Array.isArray(d.lines) && Array.isArray(d.graphs));
-      if (!found.length) throw new Error('empty');
-      found.forEach(d => addSheet(d.title + ' (restored)', d));
-      persist();
-      listSheets();
-      alert('Restored ' + found.length + ' worksheet(s). Pick one from the list.');
-    } catch (err) { alert('That file is not a worksheet backup'); }
-    e.target.value = '';
+  // Phones and some computers can hand a file straight to an email app
+  const probe = new File([''], 'a.pdf', { type: 'application/pdf' });
+  document.getElementById('shareRow').hidden = !navigator.canShare?.({ files: [probe] });
+  document.getElementById('shareStep').addEventListener('click', async () => {
+    const file = document.getElementById('shareFile').files[0];
+    if (!file) { alert('Choose your saved PDF first'); return; }
+    remember();
+    if (to.value) navigator.clipboard?.writeText(to.value).catch(() => {});
+    try { await navigator.share({ files: [file], title: subject.value, text: note }); }
+    catch (e) { if (e.name !== 'AbortError') alert('Sharing did not work. Use the draft button instead.'); }
   });
 
   document.getElementById('printBtn').addEventListener('click', () => window.print());
