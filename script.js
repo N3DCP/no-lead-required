@@ -568,8 +568,8 @@ customElements.whenDefined('math-field').then(() => {
   document.getElementById('backupBtn').addEventListener('click', () => {
     flush();
     const link = document.createElement('a');
-    link.href = URL.createObjectURL(new Blob([JSON.stringify(db)], { type: 'application/json' }));
-    link.download = 'math-worksheets-backup.json';
+    link.href = URL.createObjectURL(new Blob([JSON.stringify(db)], { type: 'application/octet-stream' }));
+    link.download = 'worksheets-backup.nlr';
     link.click();
     setTimeout(() => URL.revokeObjectURL(link.href), 1000);
   });

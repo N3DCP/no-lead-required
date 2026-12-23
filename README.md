@@ -3,7 +3,7 @@
 A continuous math worksheet for typing algebra and calculus work instead of handwriting it.
 Created by Lucas Moeller with the assistance of generative AI.
 
-**Try it:** https://YOUR-USERNAME.github.io/no-lead-required/
+**Try it:** https://n3dcp.github.io/no-lead-required/
 
 <!-- Add screenshot.png to the repository, then remove this comment line and the closing one.
 ![A sample worksheet with typed math and a graph](screenshot.png)
@@ -13,7 +13,7 @@ Created by Lucas Moeller with the assistance of generative AI.
 - Math typing with a custom Algebra and Calculus keyboard
 - Column addition, subtraction and multiplication
 - Graphs: equations, points, inequalities and systems
-- Multiple saved worksheets, Undo/Redo and backup files
+- Multiple saved worksheets, Undo/Redo and `.nlr` backup files
 - Type math on top of a PDF worksheet
 - Your own keyboard shortcuts for math symbols
 - Print to PDF, email draft, custom colors
