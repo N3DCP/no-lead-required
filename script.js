@@ -24,6 +24,7 @@ function save() {
   clearTimeout(saveTimer);
   saveTimer = setTimeout(() => { saveTimer = null; commit(); }, 400);
 }
+// Save immediately if a save is still waiting
 function flush() {
   if (saveTimer === null) return;
   clearTimeout(saveTimer);
@@ -44,6 +45,7 @@ const COLORS = [['White', '#ffffff'], ['Cream', '#f7f4ef'], ['Yellow', '#fff7c2'
   ['Green', '#dcfce7'], ['Blue', '#dbeafe'], ['Pink', '#fce7f3'],
   ['Dark green', '#0b140e'], ['Black', '#111111']];
 
+// Change the background (page) or worksheet (paper) color and remember it
 function setColor(which, hex) {        // which is 'page' or 'paper'
   const root = document.documentElement.style;
   root.setProperty('--' + which, hex);
@@ -92,6 +94,7 @@ function parse(src) {
     }
     return a;
   }
+  // Multiplication and division, including implied ones like 2x
   function product() {
     let a = signed();
     while (i < t.length && t[i] !== '+' && t[i] !== '-' && t[i] !== ')') {
@@ -101,6 +104,7 @@ function parse(src) {
     }
     return a;
   }
+  // Minus signs and powers
   function signed() {
     if (t[i] === '-') { i++; const v = signed(); return x => -v(x); }
     const base = atom();
@@ -108,6 +112,7 @@ function parse(src) {
     i++; const exp = signed();
     return x => Math.pow(base(x), exp(x));
   }
+  // The smallest pieces: a number, x, pi, e, a function or (brackets)
   function atom() {
     const k = t[i++];
     if (k === 'x') return x => x;
@@ -234,6 +239,7 @@ function showGraphs() {
 // Graph dialog
 const graphBox = document.getElementById('graphBox');
 document.getElementById('graphBtn').addEventListener('click', () => graphBox.showModal());
+// Check the typed equation, then add the graph under the current line
 document.getElementById('plotBtn').addEventListener('click', () => {
   const g = { eq: document.getElementById('eqIn').value, pts: document.getElementById('ptsIn').value,
               join: document.getElementById('joinIn').checked,
@@ -277,7 +283,7 @@ function describe({ eq, pts, join, dotted }) {
 function addLine(after, value = '') {
   const f = document.createElement('math-field');
   sheet.insertBefore(f, after ? after.nextSibling : null);
-  f.mathVirtualKeyboardPolicy = 'manual';
+  f.mathVirtualKeyboardPolicy = matchMedia('(pointer: coarse)').matches ? 'auto' : 'manual';  // touch: open on tap
   f.mathModeSpace = '\\:';          // space bar leaves a gap
   f.value = value;
   f.addEventListener('focusin', () => f.setAttribute('aria-label', 'Math line ' + (lines().indexOf(f) + 1) + ' of ' + lines().length));
@@ -294,6 +300,7 @@ function addLine(after, value = '') {
   });
   f.addEventListener('input', save);
 
+  // Enter adds a line; Backspace removes an empty one
   f.addEventListener('keydown', e => {
     if (e.key === 'Enter' && f.mode !== 'latex') {
       e.preventDefault();
@@ -356,6 +363,7 @@ customElements.whenDefined('math-field').then(() => {
   const key = (latex, insert, tooltip) => ({
     latex: /frac|int|sum|Big/.test(latex) ? '\\scriptstyle ' + latex : latex,
     insert: insert || latex, tooltip });
+  // Keyboard key for stacked arithmetic with a bar and answer space
   const column = (op, tooltip) => ({ label: 'Column ' + (op === '\\times' ? '×' : op === '-' ? '−' : '+'), width: 2, tooltip,
     insert: '\\begin{array}{r}' + P + '\\\\ \\underline{' + op + '\\quad' + P + '}\\\\ ' + P + '\\end{array}' });
   // To add a symbol: add key(what to show, what to insert, description) to a row.
@@ -415,17 +423,20 @@ customElements.whenDefined('math-field').then(() => {
 
   document.getElementById('newLineBtn').addEventListener('click', newLine);
 
+  // Show or hide the math keyboard
   document.getElementById('keyboardBtn').addEventListener('click', () => {
     const kb = window.mathVirtualKeyboard;
     active.focus();
     kb.visible ? kb.hide() : kb.show();
   });
 
+  // Copy every line as LaTeX text
   document.getElementById('copyBtn').addEventListener('click', async () => {
     try { await navigator.clipboard.writeText(text()); alert('Copied'); }
     catch (e) { alert('Could not copy'); }
   });
 
+  // Empty this worksheet (Undo can bring it back)
   document.getElementById('clearBtn').addEventListener('click', () => {
     if (!confirm('Clear the whole page? Undo can bring it back.')) return;
     flush();
@@ -451,6 +462,7 @@ customElements.whenDefined('math-field').then(() => {
   const mailWith = document.getElementById('mailWith');
   try { mailWith.value = localStorage.getItem(KEY + '-mail') || 'app'; } catch (e) {}
   const note = 'Hello,\n\nMy math work is attached as a PDF.\n\nThank you';
+  // Keep the address and email choice for next time
   const remember = () => {
     try {
       localStorage.setItem(KEY + '-prof', to.value);
@@ -486,6 +498,7 @@ customElements.whenDefined('math-field').then(() => {
 
       // Saved worksheets, undo and redo
       const STORE = KEY + '-sheets';
+      // Everything on the current worksheet, as plain data
       const snapshot = () => ({ lines: lines().map(f => f.value), graphs: readGraphs().slice() });
       const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
       let db = null;
@@ -496,6 +509,7 @@ customElements.whenDefined('math-field').then(() => {
   }
       let past = [], future = [], now, warned = false;
 
+      // Write all worksheets to browser storage
       function persist() {
     // Show the worksheet's name in the browser tab and at the top of the page
     document.title = (db.list[db.current].title.trim() || 'Untitled') + ' - ' + SITE_NAME;
@@ -508,6 +522,7 @@ customElements.whenDefined('math-field').then(() => {
         }
       }
 
+      // Rebuild the page from saved data
       function apply(state) {
         sheet.replaceChildren();
         active = null;
@@ -519,6 +534,7 @@ customElements.whenDefined('math-field').then(() => {
         saveTimer = null;
       }
 
+      // Copy what is on the page into the current worksheet
       function keep() {
         Object.assign(db.list[db.current], snapshot());
         persist();
@@ -534,6 +550,7 @@ customElements.whenDefined('math-field').then(() => {
         keep();
       };
 
+      // Switch worksheets; Undo history starts fresh
       function open(id) {
         db.current = id;
         apply(db.list[id]);
@@ -542,6 +559,7 @@ customElements.whenDefined('math-field').then(() => {
         persist();
       }
 
+      // Undo and Redo: move one snapshot between the two stacks
       function step(from, to, word) {
         flush();
         if (!from.length) { announce('Nothing to ' + word); return; }
@@ -570,11 +588,13 @@ customElements.whenDefined('math-field').then(() => {
 
       const pick = document.getElementById('sheetPick');
       const title = document.getElementById('sheetName');
+      // Fill the dropdown in the Worksheets window
       function listSheets() {
         pick.replaceChildren(...Object.entries(db.list).map(([id, d]) => new Option(d.title, id)));
         pick.value = db.current;
         title.value = db.list[db.current].title;
       }
+      // Store a new worksheet and return its id
       function addSheet(name, state) {
         const id = newId();
         db.list[id] = { title: name, lines: state.lines, graphs: state.graphs };
@@ -594,6 +614,7 @@ customElements.whenDefined('math-field').then(() => {
         open(addSheet('Worksheet ' + (Object.keys(db.list).length + 1), { lines: [''], graphs: [] }));
         listSheets();
       });
+      // Delete after confirming; there is always at least one worksheet
       document.getElementById('deleteSheet').addEventListener('click', () => {
         if (!confirm('Delete "' + db.list[db.current].title + '"? This cannot be undone.')) return;
         flush();
@@ -601,6 +622,7 @@ customElements.whenDefined('math-field').then(() => {
         open(Object.keys(db.list)[0] || addSheet('Worksheet 1', { lines: [''], graphs: [] }));
         listSheets();
       });
+      // Download every worksheet as one .nlr file (JSON inside)
       document.getElementById('backupBtn').addEventListener('click', () => {
         flush();
         const link = document.createElement('a');
@@ -640,6 +662,7 @@ window.addEventListener('keydown', e => {
   if (typed.endsWith(arrows + 'bastart')) { typed = ''; chime(); }
 }, true);
 
+// Play six quick square-wave notes
 function chime() {
   const ac = new (window.AudioContext || window.webkitAudioContext)();
   [523, 659, 784, 1047, 784, 1047].forEach((hz, i) => {
@@ -679,6 +702,7 @@ const THEMES = {
 const themePick = document.getElementById('themePick');
 themePick.append(...Object.keys(THEMES).map(name => new Option(name)));
 
+// Apply the bar, button and accent colors of a theme
 function useTheme(name) {
   const [, , bar, btn, edge, bright, accent] = THEMES[name];
   Object.entries({ 'toolbar-bg': bar, btn, edge, bright, accent })

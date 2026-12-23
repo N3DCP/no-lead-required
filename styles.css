@@ -261,3 +261,28 @@ body.kb-open .tool { min-height: 34px; }
   .header-line .who { flex: 1 1 0; width: 0; min-width: 0; }
   .header-line .date { white-space: nowrap; }
 }
+
+/* Phones held sideways: short keys so the worksheet stays visible */
+@media (max-height: 500px) {
+  body, body .ML__keyboard {
+    --keycap-height: 30px !important;
+    --keycap-font-size: 15px !important;
+    --keyboard-padding-top: 2px !important;
+    --keyboard-padding-bottom: 2px !important;
+    --keyboard-row-padding-top: 1px !important;
+    --keyboard-row-padding-bottom: 1px !important;
+  }
+  body.kb-open .toolbar { padding: 2px 8px; }
+  body.kb-open .tool { min-height: 28px; font-size: 0.8rem; }
+}
+
+/* Phones: one swipeable row of buttons instead of a tall block */
+@media (max-width: 600px), (max-height: 500px) {
+  body { padding: 8px 6px 90px; }
+  .toolbar { padding: 8px 8px calc(8px + env(safe-area-inset-bottom)); }
+  .actions { flex-wrap: nowrap; overflow-x: auto; margin: 0; }
+  .actions .tool { flex: none; }
+  .paper { padding: 20px 12px 30px; }
+  /* 16px stops iPhones zooming in when a box is tapped */
+  dialog input, dialog select, .who { font-size: 16px !important; }
+}

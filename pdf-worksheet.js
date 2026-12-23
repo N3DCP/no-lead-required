@@ -9,6 +9,7 @@
   let storeKey = '';
   let sheetTitle = '';                 // tab title to restore on close
 
+  // Save the position and text of every answer box for this PDF
   function saveBoxes() {
     const boxes = [...holder.querySelectorAll('math-field')].map(f => ({
       page: Number(f.parentNode.dataset.page), x: Number(f.dataset.x), y: Number(f.dataset.y), value: f.value
@@ -17,6 +18,7 @@
     catch (e) { announce('Could not save. Print to PDF before closing.'); }
   }
 
+  // Position a box by percentage, kept inside the page
   function place(f, x, y) {
     f.dataset.x = Math.max(0, Math.min(90, x));
     f.dataset.y = Math.max(0, Math.min(97, y));
@@ -24,10 +26,11 @@
     f.style.top = f.dataset.y + '%';
   }
 
+  // Create an answer box; Alt+arrows move it
   function addBox(page, x, y, value = '') {
     const f = document.createElement('math-field');
     page.appendChild(f);
-    f.mathVirtualKeyboardPolicy = 'manual';
+    f.mathVirtualKeyboardPolicy = matchMedia('(pointer: coarse)').matches ? 'auto' : 'manual';  // touch: open on tap
     f.mathModeSpace = '\\:';
     f.value = value;
     place(f, x, y);
@@ -49,6 +52,7 @@
     return f;
   }
 
+  // Draw each page, then bring back saved answers
   async function openPdf(file) {
     const pdfjs = await import(PDFJS + 'build/pdf.min.mjs');
     pdfjs.GlobalWorkerOptions.workerSrc = PDFJS + 'build/pdf.worker.min.mjs';
@@ -108,6 +112,7 @@
     go(addBox(page, 40, -page.getBoundingClientRect().top / page.clientHeight * 100 + 10));
   });
 
+  // Return to the normal worksheet
   document.getElementById('closePdfBtn').addEventListener('click', () => {
     holder.replaceChildren();
     document.body.classList.remove('pdf-open');

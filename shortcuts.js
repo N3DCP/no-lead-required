@@ -28,6 +28,7 @@
     return mods + (mods ? (e.shiftKey ? 'Shift+' : '') + (physical ? physical[2] : e.key) : e.key);
   }
 
+  // List the current shortcuts with Remove buttons
   function show() {
     list.replaceChildren(...Object.entries(binds).map(([keys, name]) => {
       const item = document.createElement('li');
@@ -40,6 +41,7 @@
       return item;
     }));
   }
+  // Save shortcuts and refresh the list
   function store() {
     try { localStorage.setItem(STORE, JSON.stringify(binds)); } catch (e) {}
     show();
@@ -47,6 +49,7 @@
 
   pick.append(...SYMBOLS.map(([name]) => new Option(name)));
   document.getElementById('keysBtn').addEventListener('click', () => { show(); box.showModal(); });
+  // Record the keys pressed in the first box
   comboIn.addEventListener('keydown', e => {
     const keys = combo(e);
     if (!keys) return;        // lets Tab and Escape work as usual
