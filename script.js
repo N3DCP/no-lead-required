@@ -1261,11 +1261,34 @@ customElements.whenDefined('math-field').then(() => {
 
       const pick = document.getElementById('sheetPick');
       const title = document.getElementById('sheetName');
-      // Fill the dropdown in the Worksheets window
-      function listSheets() {
-        pick.replaceChildren(...Object.entries(db.list).map(([id, d]) => new Option(d.title, id)));
-        pick.value = db.current;
-        title.value = db.list[db.current].title;
+      // PDF worksheets share the Open worksheet list. Their values are pdf: plus the file hash.
+      const PDF_SHEET = 'pdf:';
+      const pdfSheetId = hash => PDF_SHEET + hash;
+      const pdfHashOf = id => String(id || '').startsWith(PDF_SHEET) ? String(id).slice(PDF_SHEET.length) : '';
+      const pdfTitle = name => String(name || 'PDF worksheet').replace(/\.pdf$/i, '') || 'PDF worksheet';
+      // Stored PDFs, or an empty list when this browser cannot read them
+      async function storedPdfs() {
+        if (!window.pdfFiles) return [];
+        try { return await window.pdfFiles.list(); } catch (e) { return []; }
+      }
+      // Fill the dropdown in the Worksheets window, including PDFs
+      async function listSheets() {
+        const files = await storedPdfs();
+        const options = Object.entries(db.list).map(([id, d]) => new Option(d.title, id));
+        files.forEach(rec => {
+          if (!rec || !rec.hash) return;
+          options.push(new Option(pdfTitle(rec.name) + ' (PDF)', pdfSheetId(rec.hash)));
+        });
+        pick.replaceChildren(...options);
+        const openHash = window.pdfApi?.isOpen?.() ? (window.pdfApi.currentHash?.() || '') : '';
+        if (openHash && [...pick.options].some(opt => opt.value === pdfSheetId(openHash))) {
+          pick.value = pdfSheetId(openHash);
+          const rec = files.find(item => item.hash === openHash);
+          title.value = pdfTitle(rec && rec.name);
+        } else {
+          pick.value = db.current;
+          title.value = db.list[db.current].title;
+        }
       }
       // Store a new worksheet and return its id
       function addSheet(name, state) {
@@ -1273,30 +1296,73 @@ customElements.whenDefined('math-field').then(() => {
         db.list[id] = { title: name, lines: state.lines, graphs: state.graphs };
         return id;
       }
-      document.getElementById('sheetsBtn').addEventListener('click', () => {
-        flush(); listSheets(); showSaveStatus();
+      document.getElementById('sheetsBtn').addEventListener('click', async () => {
+        flush();
+        await listSheets();
+        showSaveStatus();
         // Saved PDFs are listed so one can be opened again without the file picker
         window.pdfApi?.refreshSavedPdfs?.();
         document.getElementById('sheetBox').showModal();
       });
-      pick.addEventListener('change', () => { flush(); open(pick.value); listSheets(); });
-      title.addEventListener('input', () => {
+      pick.addEventListener('change', async () => {
+        flush();
+        const hash = pdfHashOf(pick.value);
+        if (hash) {
+          // Opening a PDF worksheet keeps the typed worksheets, and keeps this PDF's answers
+          try {
+            if (window.pdfApi?.currentHash?.() !== hash) await window.pdfApi.openStored(hash);
+          } catch (e) {
+            alert('Could not open that PDF');
+          }
+          await listSheets();
+          return;
+        }
+        // Leaving a PDF saves its answers first, so switching worksheets does not lose that work
+        if (window.pdfApi?.isOpen?.()) window.pdfApi.close();
+        open(pick.value);
+        await listSheets();
+      });
+      title.addEventListener('input', async () => {
+        const hash = pdfHashOf(pick.value);
+        if (hash) {
+          // Rename the PDF worksheet in this browser. The typed worksheets stay as they are.
+          if (pick.selectedOptions[0]) pick.selectedOptions[0].textContent = title.value + ' (PDF)';
+          try {
+            const rec = await window.pdfFiles?.read?.(hash);
+            if (rec && rec.bytes) await window.pdfFiles.save(hash, title.value || rec.name, rec.bytes);
+          } catch (e) {}
+          window.pdfApi?.refreshSavedPdfs?.();
+          return;
+        }
         db.list[db.current].title = title.value;
         pick.selectedOptions[0].textContent = title.value;
         persist();
       });
-      document.getElementById('newSheet').addEventListener('click', () => {
+      document.getElementById('newSheet').addEventListener('click', async () => {
         flush();
+        if (window.pdfApi?.isOpen?.()) window.pdfApi.close();
         open(addSheet('Worksheet ' + (Object.keys(db.list).length + 1), { lines: [''], graphs: [] }));
-        listSheets();
+        await listSheets();
       });
-      // Delete after confirming; there is always at least one worksheet
-      document.getElementById('deleteSheet').addEventListener('click', () => {
+      // Delete after confirming; there is always at least one typed worksheet
+      document.getElementById('deleteSheet').addEventListener('click', async () => {
+        const hash = pdfHashOf(pick.value);
+        if (hash) {
+          if (!confirm('Delete "' + (title.value || 'this PDF') + '"? This cannot be undone.')) return;
+          flush();
+          if (window.pdfApi?.isOpen?.() && window.pdfApi.currentHash?.() === hash) window.pdfApi.close();
+          try { await window.pdfFiles?.remove?.(hash); } catch (e) {}
+          try { localStorage.removeItem(KEY + '-pdf:' + hash); } catch (e) {}
+          open(db.current);
+          await listSheets();
+          window.pdfApi?.refreshSavedPdfs?.();
+          return;
+        }
         if (!confirm('Delete "' + db.list[db.current].title + '"? This cannot be undone.')) return;
         flush();
         delete db.list[db.current];
         open(Object.keys(db.list)[0] || addSheet('Worksheet 1', { lines: [''], graphs: [] }));
-        listSheets();
+        await listSheets();
       });
       // Collect PDF answers stored under math-worksheet-pdf: keys, named by a hash of the file bytes.
       function readPdfStore() {
@@ -1602,8 +1668,9 @@ customElements.whenDefined('math-field').then(() => {
     // The label path below is leftover from an older toolbar. Current tools are buttons.
     [...document.querySelectorAll('.actions .tool')].forEach(src => {
       if (src.classList.contains('pdf-only') && !document.body.classList.contains('pdf-open')) return;
+      // Worksheets stays in More while a PDF is open. New line, Graph, and Clear stay out, because they edit the hidden typed worksheet.
       if (!src.classList.contains('pdf-only') && document.body.classList.contains('pdf-open')
-          && ['newLineBtn', 'sheetsBtn', 'graphBtn', 'clearBtn'].includes(src.id)) return;
+          && ['newLineBtn', 'graphBtn', 'clearBtn'].includes(src.id)) return;
       const item = document.createElement('button');
       item.type = 'button';
       item.className = 'tool';

@@ -269,8 +269,10 @@
     saveBoxes();
   });
 
-  // Return to the normal worksheet
-  document.getElementById('closePdfBtn').addEventListener('click', () => {
+  // Save the answers, then return to the typed worksheet. Switching worksheets uses this too.
+  function closePdf() {
+    if (!document.body.classList.contains('pdf-open')) return;
+    saveBoxes();
     holder.replaceChildren();
     document.body.classList.remove('pdf-open');
     document.title = sheetTitle;
@@ -279,7 +281,11 @@
     go(lastLine());
     announce('PDF closed');
     document.dispatchEvent(new Event('nlr-pdf-closed'));
-  });
+    refreshSavedPdfs();
+  }
+
+  // Return to the normal worksheet
+  document.getElementById('closePdfBtn').addEventListener('click', closePdf);
 
   document.getElementById('sheetsBtn')?.addEventListener('click', () => { refreshSavedPdfs(); });
 
@@ -290,6 +296,7 @@
     save: saveBoxes,
     apply: applyBoxes,
     openStored,
+    close: closePdf,
     refreshSavedPdfs,
     currentHash: () => storeKey.startsWith(KEY + '-pdf:') ? storeKey.slice((KEY + '-pdf:').length) : '',
     reload: () => {
