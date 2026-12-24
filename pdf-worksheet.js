@@ -33,6 +33,11 @@
     f.style.top = f.dataset.y + '%';
   }
 
+  // Hidden worksheet lines can keep the math keyboard, so release them first
+  function releaseSheetFields() {
+    document.querySelectorAll('#sheet math-field').forEach(f => f.blur());
+  }
+
   // Create an answer box; Alt+arrows move it
   function addBox(page, x, y, value = '') {
     const f = document.createElement('math-field');
@@ -42,7 +47,14 @@
     f.value = value;
     place(f, x, y);
     f.setAttribute('aria-label', 'Answer on page ' + page.dataset.page + '. Alt plus arrow keys moves it.');
-    f.addEventListener('focusin', () => active = f);
+    if (typeof nameMathField === 'function') nameMathField(f);
+    f.addEventListener('focusin', () => {
+      releaseSheetFields();
+      active = f;
+      if (typeof nameMathField === 'function') nameMathField(f);
+      // Mouse keys type through the keyboard connection, which drops when focus moves
+      if (window.mathVirtualKeyboard?.visible) window.mathVirtualKeyboard.connect();
+    });
     f.addEventListener('input', saveBoxes);
     // Same full-step Add row as the worksheet, when the cursor is in a long-division template
     const run = f.executeCommand.bind(f);
@@ -120,8 +132,11 @@
     loading = true;
     saved.forEach(b => pages[b.page - 1] && addBox(pages[b.page - 1], b.x, b.y, b.value));
     loading = false;
-    announce('PDF opened, ' + pages.length + ' pages');
+    announce('PDF opened, ' + pages.length + (pages.length === 1 ? ' page' : ' pages'));
     document.dispatchEvent(new Event('nlr-pdf-opened'));
+    releaseSheetFields();
+    // Land on Add box so a keyboard user can start answering without a click
+    document.getElementById('addBoxBtn').focus();
   }
 
   document.getElementById('openPdfBtn').addEventListener('click', () => picker.click());
@@ -147,6 +162,7 @@
     document.title = sheetTitle;
     storeKey = '';
     go(lastLine());
+    announce('PDF closed');
     document.dispatchEvent(new Event('nlr-pdf-closed'));
   });
 

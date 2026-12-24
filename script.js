@@ -36,8 +36,47 @@ function flush() {
 function go(field, atEnd = true) {
   if (!field) return;
   active = field;
+  nameMathField(field);
   field.focus();
   field.position = atEnd ? field.lastOffset : 0;
+  // MathLive moves typing into an inner text box; name that box as well
+  nameMathField(field);
+}
+
+// Name a math line or PDF answer box for screen readers, including MathLive's inner text box
+function nameMathField(field) {
+  if (!field || field.tagName !== 'MATH-FIELD') return;
+  let label = field.getAttribute('aria-label') || '';
+  if (field.parentNode === sheet) {
+    const all = lines();
+    const n = all.indexOf(field) + 1;
+    label = 'Math line ' + n + ' of ' + all.length + (field.mode === 'text' ? ', text' : '');
+  }
+  if (!label) return;
+  field.setAttribute('aria-label', label);
+  const sink = field.shadowRoot?.querySelector('[part="keyboard-sink"]');
+  if (sink) sink.setAttribute('aria-label', label);
+  tidyMathChrome(field);
+}
+
+// Refresh every worksheet line name after a line is added or removed
+function refreshLineLabels() {
+  lines().forEach(nameMathField);
+}
+
+// MathLive's menu and keyboard buttons otherwise repeat their names
+function tidyMathChrome(field) {
+  const root = field.shadowRoot;
+  if (!root) return;
+  root.querySelectorAll('[part="menu-toggle"], [part="virtual-keyboard-toggle"]').forEach(btn => {
+    const raw = btn.getAttribute('data-tooltip') || btn.querySelector('svg')?.getAttribute('aria-label') || 'Menu';
+    const name = /keyboard/i.test(raw) ? 'Math keyboard' : 'Menu';
+    btn.setAttribute('aria-label', name);
+    btn.querySelectorAll('svg').forEach(svg => {
+      svg.setAttribute('aria-hidden', 'true');
+      svg.removeAttribute('aria-label');
+    });
+  });
 }
 
 // --- Colors ---
@@ -288,6 +327,7 @@ function showGraphs() {
   });
   // always leave a line to carry on with below a graph
   if (sheet.lastElementChild?.tagName === 'FIGURE') addLine(sheet.lastElementChild);
+  refreshLineLabels();
   try { localStorage.setItem(KEY + '-graphs', JSON.stringify(graphs)); } catch (e) {}
   save();
 }
@@ -300,7 +340,17 @@ function currentLineMath() {
 }
 function fillGraphFromLine() {
   const raw = currentLineMath();
-  if (raw) document.getElementById('eqIn').value = plainMath(raw) || raw;
+  const box = document.getElementById('eqIn');
+  if (!raw) { box.value = ''; return; }
+  const plain = plainMath(raw) || raw;
+  // An unfinished blank, such as an empty fraction box, cannot be graphed yet
+  try {
+    parts(plain).forEach(one => parse(split(one).rhs));
+    box.value = plain;
+  } catch (e) {
+    box.value = '';
+    announce('The current line is not a complete equation yet');
+  }
 }
 document.getElementById('graphBtn').addEventListener('click', () => {
   fillGraphFromLine();
@@ -362,7 +412,8 @@ function addLine(after, value = '') {
   f.mathVirtualKeyboardPolicy = matchMedia('(pointer: coarse)').matches ? 'auto' : 'manual';  // touch: open on tap
   f.mathModeSpace = '\\:';          // space bar leaves a gap
   f.value = value;
-  f.addEventListener('focusin', () => f.setAttribute('aria-label', 'Math line ' + (lines().indexOf(f) + 1) + ' of ' + lines().length));
+  nameMathField(f);
+  f.addEventListener('focusin', () => nameMathField(f));
   // The menu's own Background option only highlights math, so swap it out
   f.menuItems = [
     ...f.menuItems.filter(item => item.id !== 'background-color'),
@@ -373,6 +424,8 @@ function addLine(after, value = '') {
   f.addEventListener('focusin', () => {
     active = f;
     lines().forEach(l => l.classList.toggle('current', l === f));
+    // Mouse keys type through the keyboard connection, which drops when focus moves
+    if (window.mathVirtualKeyboard?.visible) window.mathVirtualKeyboard.connect();
   });
   f.addEventListener('input', save);
 
@@ -396,6 +449,7 @@ function addLine(after, value = '') {
       const prev = lines()[i - 1];
       const next = lines()[i + 1];
       f.remove();
+      refreshLineLabels();
       announce('Line removed');
       go(prev || next);
       save();
@@ -415,6 +469,7 @@ function addLine(after, value = '') {
 // Add a line under the current one and move to it
 function newLine() {
   go(addLine(active && active.parentNode === sheet ? active : lastLine()));
+  refreshLineLabels();
   announce('New line ' + (lines().indexOf(active) + 1));
   save();
   active.scrollIntoView({ block: 'nearest' });
@@ -452,6 +507,7 @@ customElements.whenDefined('math-field').then(() => {
   try { saved = JSON.parse(localStorage.getItem(KEY)) || []; } catch (e) {}
   (saved.length ? saved : ['']).forEach(v => addLine(sheet.lastElementChild, v));
   try { graphs = JSON.parse(localStorage.getItem(KEY + '-graphs')) || []; showGraphs(); } catch (e) {}
+  refreshLineLabels();
   go(lastLine());
 
   // Click the blank paper to keep working underneath
@@ -508,6 +564,7 @@ customElements.whenDefined('math-field').then(() => {
   // Keep the action bar sitting just above the keyboard
   kb.addEventListener('geometrychange', () => {
     const h = kb.boundingRect.height;
+    const wasOpen = document.body.classList.contains('kb-open');
     const bar = document.querySelector('.toolbar');
     // With the keyboard open the bar shrinks to a few buttons, to show more page
     document.body.classList.toggle('kb-open', h > 0);
@@ -515,13 +572,34 @@ customElements.whenDefined('math-field').then(() => {
     bar.style.bottom = h + 'px';
     document.body.style.paddingBottom = h > 0 ? (h + bar.offsetHeight + 16) + 'px' : '';
     if (h > 0 && active) active.scrollIntoView({ block: 'nearest' });
+    if (h > 0) {
+      window.mathVirtualKeyboard.connect();
+      watchMathKeyboard();
+      prepareMathKeyboard();
+      // Height can change while the keyboard stays open; announce only when it first appears
+      if (!wasOpen) announce('Math keyboard open. Tab to the keys, then use the arrow keys and Enter.');
+    }
   });
 
   // Text switches the current line between words and math
   // --- Bottom bar buttons ---
+  function syncTextBtn() {
+    const btn = document.getElementById('textBtn');
+    const text = active?.mode === 'text';
+    btn.textContent = text ? 'Math' : 'Text';
+    btn.setAttribute('aria-pressed', text ? 'true' : 'false');
+    btn.setAttribute('aria-label', text ? 'Switch to math' : 'Switch to text');
+  }
   document.getElementById('textBtn').addEventListener('click', () => {
+    if (!active) return;
     active.focus();
     active.executeCommand(['switchMode', active.mode === 'text' ? 'math' : 'text']);
+    nameMathField(active);
+    syncTextBtn();
+    announce(active.mode === 'text' ? 'Text mode' : 'Math mode');
+  });
+  document.addEventListener('focusin', e => {
+    if (e.target?.tagName === 'MATH-FIELD' || e.target?.closest?.('math-field')) syncTextBtn();
   });
 
   ['nameIn', 'classIn'].forEach(id => {
@@ -540,6 +618,176 @@ customElements.whenDefined('math-field').then(() => {
     active.focus();
     kb.visible ? kb.hide() : kb.show();
   });
+
+  // On-screen keys are plain boxes by default, so give them names and keyboard control
+  let keyboardWatch = null;
+  function mathKeyboard() {
+    return document.querySelector('.ML__keyboard');
+  }
+  function keyboardItems() {
+    const root = mathKeyboard();
+    if (!root) return [];
+    return [...root.querySelectorAll('.MLK__keycap, .layer-switch, .left > .selected, .action')]
+      .filter(el => el.getClientRects().length);
+  }
+  function keyLabel(el) {
+    const tip = el.getAttribute('data-tooltip');
+    if (tip) return tip;
+    // Icon-only keys, such as Delete, have no visible text
+    if (el.querySelector('use[*|href="#svg-delete-backward"], use[href="#svg-delete-backward"]')) return 'Delete';
+    const text = (el.textContent || '').replace(/\s+/g, ' ').trim();
+    if (text) return text;
+    return 'Math key';
+  }
+  function prepareMathKeyboard() {
+    const root = mathKeyboard();
+    if (!root || !root.classList.contains('is-visible')) return;
+    root.setAttribute('role', 'region');
+    root.setAttribute('aria-label', 'Math keyboard');
+    root.querySelectorAll('svg').forEach(svg => svg.setAttribute('aria-hidden', 'true'));
+    const items = keyboardItems();
+    const current = items.findIndex(el => el.tabIndex === 0);
+    items.forEach((el, i) => {
+      el.setAttribute('role', 'button');
+      el.setAttribute('aria-label', keyLabel(el));
+      if (el.classList.contains('selected') || el.classList.contains('layer-switch')) {
+        el.setAttribute('aria-pressed', el.classList.contains('selected') ? 'true' : 'false');
+      }
+      el.tabIndex = i === (current < 0 ? 0 : current) ? 0 : -1;
+    });
+  }
+  function moveKeyboardFocus(from, delta) {
+    const items = keyboardItems();
+    if (!items.length) return;
+    const at = Math.max(0, items.indexOf(from));
+    const next = items[(at + delta + items.length) % items.length];
+    items.forEach(el => { el.tabIndex = -1; });
+    next.tabIndex = 0;
+    next.focus();
+  }
+  // Turn a MathLive key definition into the command that key would type
+  function keyCommand(cap) {
+    const kb = window.mathVirtualKeyboard;
+    const chosen = kb.isShifted && cap.shift ? cap.shift : cap;
+    // focus stays on the key, so the next symbol does not require tabbing back
+    const opts = { focus: false, feedback: true, scrollIntoView: true, mode: 'math', format: 'latex' };
+    if (typeof chosen === 'string') return ['insert', chosen, opts];
+    if (chosen.command) return chosen.command;
+    if (chosen.insert) return ['insert', chosen.insert, opts];
+    if (chosen.key) return ['typedText', chosen.key, { focus: false, feedback: true, simulateKeystroke: true }];
+    if (chosen.latex) return ['insert', chosen.latex, opts];
+    if (chosen.label) return ['typedText', chosen.label, { focus: false, feedback: true, simulateKeystroke: true }];
+    return null;
+  }
+  // MathLive keeps focus on the math line, so blur it before a key can take focus again
+  function focusKeyboardItem(el) {
+    const field = active;
+    field?.blur();
+    field?.shadowRoot?.querySelector('[part="keyboard-sink"]')?.blur();
+    keyboardItems().forEach(item => { item.tabIndex = item === el ? 0 : -1; });
+    el.tabIndex = 0;
+    el.focus();
+  }
+  // MathLive pulls focus back to the line for a moment after the line loses it
+  function focusKeyboardItemSoon(el) {
+    setTimeout(() => focusKeyboardItem(el), 150);
+  }
+  function pressKeyboardItem(el) {
+    const kb = window.mathVirtualKeyboard;
+    const field = active && active.tagName === 'MATH-FIELD' ? active : lastLine();
+    const pos = field && typeof field.position === 'number' ? field.position : null;
+    const label = keyLabel(el);
+    // Layer tabs switch the visible keys. The current tab is already selected.
+    if (el.classList.contains('layer-switch') || el.classList.contains('selected')) {
+      const layer = el.getAttribute('data-layer');
+      if (layer && el.classList.contains('layer-switch')) kb.currentLayer = layer;
+      setTimeout(() => {
+        prepareMathKeyboard();
+        const again = keyboardItems().find(item => keyLabel(item) === label) || keyboardItems()[0];
+        if (again) focusKeyboardItemSoon(again);
+        announce(label + ' keys');
+      }, 0);
+      return;
+    }
+    // The math line has to be focused for the symbol to land at the cursor
+    if (field) {
+      field.focus();
+      if (pos !== null) field.position = pos;
+    }
+    const commandAttr = el.getAttribute('data-command');
+    let command = null;
+    if (commandAttr) {
+      try { command = JSON.parse(commandAttr); } catch (e) { command = null; }
+    } else if (el.id && kb.getKeycap) {
+      const cap = kb.getKeycap(el.id);
+      // Shift changes the next key instead of typing a symbol
+      if (cap && /(^|\s)shift($|\s)/.test(cap.class || el.className)) {
+        kb.isShifted = !kb.isShifted;
+        announce(kb.isShifted ? 'Shift on' : 'Shift off');
+        focusKeyboardItemSoon(el);
+        return;
+      }
+      if (cap) command = keyCommand(cap);
+    }
+    // Send the command to the math line. The keyboard ignores commands after a key takes focus.
+    if (command && field) field.executeCommand(command);
+    announce(label);
+    // Stay on the key so the next symbol can be chosen without leaving the keyboard
+    setTimeout(() => {
+      prepareMathKeyboard();
+      const again = (el.isConnected && keyboardItems().includes(el)) ? el : keyboardItems().find(item => keyLabel(item) === label);
+      if (again) focusKeyboardItemSoon(again);
+    }, 0);
+  }
+  function onKeyboardKey(e) {
+    const item = e.target.closest?.('.MLK__keycap, .layer-switch, .left > .selected, .action');
+    if (!item) return;
+    if (e.key === 'ArrowRight' || e.key === 'ArrowDown') { e.preventDefault(); moveKeyboardFocus(item, 1); }
+    else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') { e.preventDefault(); moveKeyboardFocus(item, -1); }
+    else if (e.key === 'Home') { e.preventDefault(); moveKeyboardFocus(keyboardItems()[0], 0); }
+    else if (e.key === 'End') { e.preventDefault(); const items = keyboardItems(); moveKeyboardFocus(items[items.length - 1], 0); }
+    else if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); pressKeyboardItem(item); }
+    else if (e.key === 'Tab' && e.shiftKey) {
+      // Leave the keys and return to the line being edited
+      e.preventDefault();
+      active?.focus();
+    }
+  }
+
+  // Escape closes the math keyboard even if focus is not on a key
+  document.addEventListener('keydown', e => {
+    if (e.key !== 'Escape' || !window.mathVirtualKeyboard?.visible) return;
+    if (document.querySelector('dialog[open]')) return;
+    e.preventDefault();
+    window.mathVirtualKeyboard.hide();
+    active?.focus();
+    announce('Math keyboard closed');
+  });
+
+  // While the math keyboard is open, Tab from a math line goes to its keys
+  document.addEventListener('keydown', e => {
+    if (e.key !== 'Tab' || e.shiftKey || !window.mathVirtualKeyboard?.visible) return;
+    const path = e.composedPath?.() || [];
+    const field = path.find(node => node?.tagName === 'MATH-FIELD');
+    if (!field) return;
+    const first = keyboardItems()[0];
+    if (!first) return;
+    e.preventDefault();
+    active = field;
+    focusKeyboardItemSoon(first);
+  }, true);
+  function watchMathKeyboard() {
+    const root = mathKeyboard();
+    if (!root) return;
+    if (!root.dataset.nlrKeys) {
+      root.dataset.nlrKeys = '1';
+      root.addEventListener('keydown', onKeyboardKey);
+    }
+    if (!keyboardWatch) {
+      keyboardWatch = new MutationObserver(() => prepareMathKeyboard());
+      keyboardWatch.observe(root, { childList: true, subtree: true });
+    }
+  }
 
   // Copy every line as LaTeX text
   document.getElementById('copyBtn').addEventListener('click', async () => {
@@ -652,6 +900,7 @@ customElements.whenDefined('math-field').then(() => {
         (state.lines.length ? state.lines : ['']).forEach(v => addLine(sheet.lastElementChild, v));
         graphs = state.graphs.slice();
         showGraphs();
+        refreshLineLabels();
         go(lastLine());
         clearTimeout(saveTimer);       // loading is not an edit
         saveTimer = null;

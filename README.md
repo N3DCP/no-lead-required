@@ -19,7 +19,7 @@ Created by Lucas Moeller with the assistance of generative AI.
 - Multiple saved worksheets, Undo/Redo and `.nlr` backup files
 - Print to PDF, then draft an email in your own mail app or share the file
 - Your own keyboard shortcuts (works with Stream Deck hotkeys)
-- Color themes, screen reader labels and phone layouts, including a More list for Print and Email
+- Screen reader names, keyboard access to the math keyboard, and phone layouts, including a More list for Print and Email
 
 ## Install as an app
 Open the live site in Chrome or Edge and choose Install (the icon in the address bar or in the menu).
@@ -27,6 +27,8 @@ Open the live site in Chrome or Edge and choose Install (the icon in the address
 ## Using it
 - **New line:** press Enter.
 - **Symbols:** open Symbols, or press F2 on a math line, then use the arrow keys and Enter.
+- **Math keyboard:** open Math keyboard. While it is open, Tab from a math line moves to the keys. Use the arrow keys and Enter to insert a symbol. Shift+Tab returns to the line. Escape closes the keyboard.
+- **Screen reader:** each math line is named, such as "Math line 1 of 2". Text announces whether the line is in text mode or math mode. Status messages speak new lines, Undo, graphs, and PDF opening.
 - **Graph:** put each equation on its own line in the Graph window. The current line is offered when Graph opens. Fractions such as `y = (1/2)x` work. Add another graph any time.
 - **PDF:** choose Open PDF, click where you want to answer, then Print / PDF. Undo and Redo cover PDF answers.
 - **Backups:** Worksheets, then Download backup file. The PDF file itself is not in the backup.
@@ -54,7 +56,6 @@ Work is saved only in your browser. Clearing browser data erases it, so download
 
 ## Known limits
 - The PDF file itself is not stored in the browser or in backup files. Reopen the same PDF to see saved answers.
-- Screen reader support has not been tested.
 - Offline use works only on the hosted (https) site.
 - Sending email is not automatic: you attach the PDF yourself.
 
@@ -63,7 +64,7 @@ Open an issue describing the problem or idea, then send a pull request.
 Test in a real browser, including saving after a refresh, Undo and printing.
 
 Help is especially wanted with:
-- Screen reader testing (NVDA, VoiceOver)
+- Screen reader testing on NVDA and VoiceOver
 - Phone and tablet testing
 
 ## Credits

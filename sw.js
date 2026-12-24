@@ -1,7 +1,7 @@
 // --- Offline support ---
 // Saves the site and its libraries in the browser so it opens without internet.
 // Only works over https (such as GitHub Pages) or localhost, not from a double-clicked file.
-const CACHE = 'no-lead-v3';
+const CACHE = 'no-lead-v4';
 const CDN = 'https://cdn.jsdelivr.net/npm/';
 const FILES = [
   './', 'index.html', 'styles.css', 'script.js', 'pdf-worksheet.js', 'shortcuts.js', 'manifest.json', 'icon-192.png', 'icon-512.png',
