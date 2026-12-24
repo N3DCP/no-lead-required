@@ -1294,7 +1294,8 @@ customElements.whenDefined('math-field').then(() => {
         open(Object.keys(db.list)[0] || addSheet('Worksheet 1', { lines: [''], graphs: [] }));
         listSheets();
       });
-      // Collect PDF answers already stored under the existing math-worksheet-pdf: keys
+      // Collect PDF answers already stored under the existing math-worksheet-pdf: keys.
+      // Those keys used the file name and size, and now use a hash of the file bytes.
       function readPdfStore() {
         const pdf = {};
         try {

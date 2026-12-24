@@ -3,6 +3,7 @@
 // SHA-256 checksum of that data. The checksum says whether the file still
 // matches what was downloaded. A damaged file is still opened, and restore
 // keeps every part that can still be read.
+// The same SHA-256 also names saved PDF answers from the file bytes.
 
 const BACKUP_FORMAT = 'no-lead-required-backup';
 const BACKUP_VERSION = 2;
@@ -19,8 +20,7 @@ function stableStringify(value) {
 }
 
 // SHA-256 used when the browser will not hash for this page, such as some file:// copies
-function sha256Fallback(text) {
-  const bytes = new TextEncoder().encode(text);
+function sha256Fallback(bytes) {
   const bitLen = bytes.length * 8;
   const padded = new Uint8Array(((bytes.length + 9 + 63) >> 6) << 6);
   padded.set(bytes);
@@ -68,17 +68,27 @@ function sha256Fallback(text) {
   return [h0, h1, h2, h3, h4, h5, h6, h7].map(n => n.toString(16).padStart(8, '0')).join('');
 }
 
+// Hex form of a SHA-256 digest
+function sha256HexFromDigest(digest) {
+  return [...new Uint8Array(digest)].map(b => b.toString(16).padStart(2, '0')).join('');
+}
+
 // Prefer the browser's hash. Some file:// copies block that, so fall back.
-async function sha256Hex(text) {
+async function sha256Bytes(data) {
+  const bytes = data instanceof Uint8Array ? data : new Uint8Array(data);
   if (globalThis.crypto?.subtle) {
     try {
-      const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
-      return [...new Uint8Array(digest)].map(b => b.toString(16).padStart(2, '0')).join('');
+      return sha256HexFromDigest(await crypto.subtle.digest('SHA-256', bytes));
     } catch (err) {
       // Fall through to the copy that does not need Web Crypto
     }
   }
-  return sha256Fallback(text);
+  return sha256Fallback(bytes);
+}
+
+// Hash text, used for backup checksums
+async function sha256Hex(text) {
+  return sha256Bytes(new TextEncoder().encode(text));
 }
 
 // Wrap worksheet data and attach a checksum of that data
