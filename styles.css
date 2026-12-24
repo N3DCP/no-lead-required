@@ -344,7 +344,7 @@ body.high-contrast, body.high-contrast .ML__keyboard {
 }
 
 /* Keyboard open: keep Undo and Redo, and the other typing buttons, at full size */
-.math-field-scroll, math-field { scroll-margin-bottom: 45vh; }
+.math-field-scroll, math-field { scroll-margin-bottom: var(--kb-scroll-margin, 45vh); }
 body.kb-open .toolbar { padding: 8px 10px; }
 body.kb-open .toolbar .tool:not(#keyboardBtn, #newLineBtn, #textBtn, #undoBtn, #redoBtn, #symbolsBtn, #addBoxBtn, #closePdfBtn) { display: none !important; }
 body.kb-open .more-btn { display: none !important; }
@@ -373,6 +373,43 @@ body.kb-open .more-btn { display: none !important; }
   }
   body.kb-open .toolbar { padding: 8px; }
   body.kb-open .tool { min-height: 46px; }
+  /* A tall key layer can fill a sideways phone. Cap it and scroll the keys. */
+  body.kb-capped .ML__keyboard {
+    --_keyboard-height: var(--kb-cap) !important;
+  }
+  body.kb-capped .MLK__backdrop { overflow: hidden; }
+  body.kb-capped .MLK__plate {
+    display: flex;
+    flex-direction: column;
+    height: calc(var(--kb-cap) - var(--_padding-top) - var(--_padding-bottom));
+    overflow: hidden;
+    touch-action: pan-y;
+  }
+  body.kb-capped .MLK__layer.is-visible {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow: hidden;
+  }
+  /* Layer tabs stay put; only the key rows scroll */
+  body.kb-capped .MLK__toolbar {
+    flex: none;
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    background: var(--keyboard-background, var(--page, #0b140e));
+  }
+  body.kb-capped .MLK__rows {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-x: hidden;
+    overflow-y: auto;
+    touch-action: pan-y;
+    -webkit-overflow-scrolling: touch;
+  }
+  /* Leave the current line on screen above the bar */
+  body.kb-open .paper { padding-top: 8px; padding-bottom: 12px; min-height: 0; }
+  body.kb-open .header-line { margin-bottom: 6px; padding-bottom: 6px; }
+  body.kb-open math-field { padding: 4px 8px; }
 }
 
 /* Phones: New line, Undo, Redo, and More. The rest of the tools are in More. */
