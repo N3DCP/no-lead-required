@@ -2,14 +2,16 @@
 // To offer another symbol, add [name, LaTeX] below. #0 and #? mark the blanks.
 (() => {
   const P = '\\placeholder{}';
-  // Same symbols as the Algebra and Calculus keyboard, plus column work and long division
+  // Same symbols as the Algebra, Calculus, 123, abc, and Greek keyboard tabs
   const SYMBOLS = [
     ['Fraction', '\\frac{#@}{#?}'], ['Square root', '\\sqrt{#0}'], ['nth root', '\\sqrt[' + P + ']{#0}'],
     ['Power', '#@^{#?}'], ['Parentheses', '\\left(#0\\right)'], ['Absolute value', '\\left|#0\\right|'],
-    ['x', 'x'], ['y', 'y'], ['=', '='],
+    ['x', 'x'], ['y', 'y'], ['n', 'n'], ['=', '='],
     ['≤', '\\le'], ['≥', '\\ge'], ['≠', '\\neq'], ['±', '\\pm'], ['×', '\\times'], ['÷', '\\div'],
+    ['<', '<'], ['>', '>'], ['*', '\\cdot'],
     ['⇒ implies', '\\implies'], ['Log with a base', '\\log_{#?}\\left(#?\\right)'], ['ln', '\\ln'],
-    ['e', 'e'], ['π', '\\pi'], ['θ', '\\theta'], ['∞', '\\infty'],
+    ['e', 'e'], ['π', '\\pi'], ['θ', '\\theta'], ['∞', '\\infty'], ['i', '\\imaginaryI'],
+    ['x squared', '#@^2'], ['Subscript', '#@_{#?}'], ['For all', '\\forall'],
     ['System of equations', '\\begin{cases}' + P + '\\\\ ' + P + '\\end{cases}'],
     ['Column addition', '\\begin{array}{r}' + P + '\\\\ \\underline{+\\quad' + P + '}\\\\ ' + P + '\\end{array}'],
     ['Column subtraction', '\\begin{array}{r}' + P + '\\\\ \\underline{-\\quad' + P + '}\\\\ ' + P + '\\end{array}'],
@@ -18,15 +20,31 @@
       + ('\\\\ &\\underline{-' + P + '}\\\\ &' + P).repeat(2) + '\\end{array}'],
     ['Add row', 'addRow'],
     ['Integral', '\\int #0 \\, dx'], ['Definite integral', '\\int_{#?}^{#?} #? \\, dx'],
+    ['Integral from 0 to infinity', '\\int^{\\infty}_{0}\\!#? \\, dx'],
     ['Sum', '\\sum_{#?}^{#?} #?'], ['Limit', '\\lim_{#? \\to #?} #?'],
     ['d/dx', '\\frac{d}{dx} #0'], ['Partial derivative', '\\frac{\\partial}{\\partial x}'],
     ['Evaluate from a to b', '\\left.#?\\right|_{#?}^{#?}'],
-    ['sin', '\\sin'], ['cos', '\\cos'], ['tan', '\\tan']
+    ['sin', '\\sin'], ['cos', '\\cos'], ['tan', '\\tan'],
+    ['α', '\\alpha'], ['β', '\\beta'], ['γ', '\\gamma'], ['δ', '\\delta'], ['ε', '\\epsilon'],
+    ['ζ', '\\zeta'], ['η', '\\eta'], ['ι', '\\iota'], ['κ', '\\kappa'], ['λ', '\\lambda'],
+    ['μ', '\\mu'], ['ν', '\\nu'], ['ξ', '\\xi'], ['ο', '\\omicron'], ['ρ', '\\rho'],
+    ['σ', '\\sigma'], ['τ', '\\tau'], ['υ', '\\upsilon'], ['φ', '\\phi'], ['χ', '\\chi'],
+    ['ψ', '\\psi'], ['ω', '\\omega'], ['ϕ', '\\varphi'], ['ς', '\\varsigma'], ['ϵ', '\\varepsilon'],
+    ['ϑ', '\\vartheta'], ['ϰ', '\\varkappa'], ['ϖ', '\\varpi'], ['ϱ', '\\varrho']
   ];
   // Built-in shortcuts. A custom shortcut for the same keys replaces one of these.
+  // Alt shortcuts match the earlier set. Ctrl+Alt shortcuts cover the rest of the math keyboard.
   const DEFAULTS = {
     'Alt+F': 'Fraction', 'Alt+R': 'Square root', 'Alt+P': 'Power', 'Alt+I': 'Integral',
-    'Alt+N': '≠', 'Alt+L': '≤', 'Alt+G': '≥', 'Alt+S': 'Sum', 'Alt+D': 'd/dx'
+    'Alt+N': '≠', 'Alt+L': '≤', 'Alt+G': '≥', 'Alt+S': 'Sum', 'Alt+D': 'd/dx',
+    'Ctrl+Alt+N': 'nth root', 'Ctrl+Alt+O': 'Parentheses', 'Ctrl+Alt+A': 'Absolute value',
+    'Ctrl+Alt+M': '±', 'Ctrl+Alt+J': '⇒ implies', 'Ctrl+Alt+B': 'Log with a base',
+    'Ctrl+Alt+K': 'ln', 'Ctrl+Alt+E': 'System of equations',
+    'Ctrl+Alt+1': 'Column addition', 'Ctrl+Alt+2': 'Column subtraction',
+    'Ctrl+Alt+3': 'Column multiplication', 'Ctrl+Alt+4': 'Long division', 'Ctrl+Alt+5': 'Add row',
+    'Ctrl+Alt+D': 'Definite integral', 'Ctrl+Alt+T': 'Limit', 'Ctrl+Alt+U': 'Partial derivative',
+    'Ctrl+Alt+V': 'Evaluate from a to b', 'Ctrl+Alt+6': 'x squared', 'Ctrl+Alt+7': 'Subscript',
+    'Ctrl+Alt+8': 'Integral from 0 to infinity', 'Ctrl+Alt+9': 'For all', 'Ctrl+Alt+0': 'i'
   };
   const STORE = KEY + '-keys';
   const box = document.getElementById('keysBox');
@@ -55,10 +73,46 @@
     return DEFAULTS[keys] || '';
   }
 
+  // True when typing belongs in a title, name, class, or dialog field.
+  // A math box is contentEditable too, so it is not treated as one of those fields.
+  function inTextEntry(el) {
+    if (!el || el === document.body) return false;
+    if (el.tagName === 'MATH-FIELD' || el.closest?.('math-field')) return false;
+    const tag = el.tagName;
+    return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || el.isContentEditable;
+  }
+
+  // The math line or PDF answer that should receive a symbol.
+  // A focused math box wins. Otherwise use the selected box, unless a text field is focused.
+  function mathTarget() {
+    const focused = document.activeElement;
+    if (focused?.tagName === 'MATH-FIELD') return focused;
+    const host = focused?.closest?.('math-field');
+    if (host) return host;
+    if (inTextEntry(focused)) return null;
+    if (document.querySelector('dialog[open]')) return null;
+    if (document.body.classList.contains('pdf-open')) {
+      if (typeof active !== 'undefined' && active?.isConnected && active.closest?.('#pdfPages')) return active;
+      return document.querySelector('#pdfPages math-field');
+    }
+    if (typeof active !== 'undefined' && active?.tagName === 'MATH-FIELD' && active.isConnected) return active;
+    return typeof lastLine === 'function' ? lastLine() : null;
+  }
+
+  // While a PDF is open with no answer yet, make one so a symbol has a place to land
+  function ensureMathTarget() {
+    let field = mathTarget();
+    if (field) return field;
+    if (inTextEntry(document.activeElement) || document.querySelector('dialog[open]')) return null;
+    if (document.body.classList.contains('pdf-open') && window.pdfApi?.addAnswer) {
+      return window.pdfApi.addAnswer();
+    }
+    return null;
+  }
+
   // Insert a symbol into the current math line or PDF answer box
   function insertNamed(name) {
-    const field = (document.activeElement?.tagName === 'MATH-FIELD' ? document.activeElement : null)
-      || (typeof active !== 'undefined' ? active : null);
+    const field = ensureMathTarget();
     if (!field || field.tagName !== 'MATH-FIELD') return;
     const symbol = SYMBOLS.find(([label]) => label === name);
     if (!symbol) return;
@@ -67,6 +121,16 @@
     if (symbol[1] === 'addRow') field.executeCommand('addRowAfter');
     else field.insert(symbol[1], { focus: true, selectionMode: 'placeholder' });
     field.dispatchEvent(new Event('input', { bubbles: true }));
+  }
+
+  // Type one character into the selected math box when focus is on a toolbar button
+  function typeIntoMath(text) {
+    const field = ensureMathTarget();
+    if (!field) return false;
+    field.focus();
+    field.executeCommand(['typedText', text, { focus: true, feedback: true, simulateKeystroke: true }]);
+    field.dispatchEvent(new Event('input', { bubbles: true }));
+    return true;
   }
 
   // List the current shortcuts with Remove buttons, including built-in ones
@@ -152,20 +216,40 @@
     store();
   });
 
-  // Run a shortcut while typing in any math line or PDF answer box
+  // Run a shortcut while typing in any math line or PDF answer box.
+  // If a toolbar button is focused, still type into the selected math box.
   window.addEventListener('keydown', e => {
-    if (e.key === 'F2' && document.activeElement?.tagName === 'MATH-FIELD') {
+    const focusedMath = document.activeElement?.tagName === 'MATH-FIELD'
+      || document.activeElement?.closest?.('math-field');
+    if (e.key === 'F2' && (focusedMath || mathTarget())) {
       e.preventDefault();
+      mathTarget()?.focus();
       document.getElementById('symbolsBtn').click();
       return;
     }
-    const field = document.activeElement;
-    if (field?.tagName !== 'MATH-FIELD') return;
     const name = lookup(combo(e));
-    if (!name) return;
-    e.preventDefault();
-    e.stopImmediatePropagation();
-    insertNamed(name);
+    if (name) {
+      if (!focusedMath && !mathTarget() && !(document.body.classList.contains('pdf-open') && !inTextEntry(document.activeElement))) return;
+      if (inTextEntry(document.activeElement) || document.querySelector('dialog[open]')) return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      insertNamed(name);
+      return;
+    }
+    // Plain keys already go to a focused math box. Help only when focus is elsewhere.
+    if (focusedMath || inTextEntry(document.activeElement) || document.querySelector('dialog[open]')) return;
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    const button = document.activeElement?.tagName === 'BUTTON';
+    if (button && (e.key === 'Enter' || e.key === ' ')) return;
+    if (e.key === 'Backspace') {
+      const field = mathTarget();
+      if (!field) return;
+      e.preventDefault();
+      field.focus();
+      field.executeCommand('deleteBackward');
+      return;
+    }
+    if (e.key.length === 1 && typeIntoMath(e.key)) e.preventDefault();
   }, true);
 
   // After a backup restore, read the shortcuts again
