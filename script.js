@@ -4,8 +4,9 @@ document.title = SITE_NAME;
 
 // HOW THIS SCRIPT WORKS
 // Each line of work is its own <math-field> element (from MathLive) inside #sheet.
-// Graphs are drawn as figures between those lines. Worksheet text is saved in
-// localStorage. PDF files are larger, so they are saved in IndexedDB.
+// Graphs are drawn as figures between those lines, or on a PDF page while that
+// worksheet is open. Worksheet text is saved in localStorage. PDF files are
+// larger, so they are saved in IndexedDB. PDF answers and graphs are saved together.
 // Nothing is sent to a server.
 // Order: helpers, colors, graphing, lines, then page setup, the math keyboard,
 // saved worksheets, PDF undo, and backup salvage. Bottom-bar buttons sit with
@@ -358,9 +359,25 @@ function showGraphs() {
   save();
 }
 
-// Graph dialog. Offer the math already on the current worksheet line.
+// Graph dialog. Offer the math already on the current worksheet line,
+// or on the focused PDF answer while a PDF is open.
 const graphBox = document.getElementById('graphBox');
+const graphHint = document.getElementById('graphHint');
+const useLineBtn = document.getElementById('useLineBtn');
+function pdfOpen() {
+  return document.body.classList.contains('pdf-open');
+}
+// The focused PDF answer, if it is still on the open pages
+function focusedPdfAnswer() {
+  return active && active.tagName === 'MATH-FIELD' && active.isConnected && active.closest('#pdfPages')
+    ? active : null;
+}
 function currentLineMath() {
+  // While a PDF is open, never read the hidden typed worksheet
+  if (pdfOpen()) {
+    const field = focusedPdfAnswer();
+    return field && field.value ? field.value : '';
+  }
   const field = active && active.tagName === 'MATH-FIELD' && active.parentNode === sheet ? active : lastLine();
   return field && field.value ? field.value : '';
 }
@@ -375,15 +392,28 @@ function fillGraphFromLine() {
     box.value = plain;
   } catch (e) {
     box.value = '';
-    announce('The current line is not a complete equation yet');
+    announce(pdfOpen()
+      ? 'The current answer is not a complete equation yet'
+      : 'The current line is not a complete equation yet');
+  }
+}
+// The Graph window talks about a typed line, or about the focused PDF answer
+function setGraphCopy() {
+  if (pdfOpen()) {
+    graphHint.textContent = 'The focused PDF answer is filled in when it has math. Fractions such as y = (1/2)x and the stored fraction form both work.';
+    useLineBtn.textContent = 'Use current answer';
+  } else {
+    graphHint.textContent = 'The current worksheet line is filled in when it has math. Fractions such as y = (1/2)x and the stored fraction form both work.';
+    useLineBtn.textContent = 'Use current line';
   }
 }
 document.getElementById('graphBtn').addEventListener('click', () => {
+  setGraphCopy();
   fillGraphFromLine();
   graphBox.showModal();
 });
-document.getElementById('useLineBtn').addEventListener('click', fillGraphFromLine);
-// Check the typed equation, then add the graph under the current line
+useLineBtn.addEventListener('click', fillGraphFromLine);
+// Check the typed equation, then add the graph on the PDF page or under the current typed line
 document.getElementById('plotBtn').addEventListener('click', () => {
   const g = { eq: document.getElementById('eqIn').value, pts: document.getElementById('ptsIn').value,
               join: document.getElementById('joinIn').checked,
@@ -398,6 +428,14 @@ document.getElementById('plotBtn').addEventListener('click', () => {
   if (!g.eq.trim() && !parsePoints(g.pts).length) { alert('Type an equation, or points like (1,2) (2,2)'); return; }
   try { parts(g.eq).forEach(one => parse(split(one).rhs)); }
   catch (e) { alert('Could not read that equation. Try something like y = 2x + 1'); return; }
+  // A PDF graph is drawn on the open page, not in the hidden typed worksheet
+  if (pdfOpen()) {
+    const fig = window.pdfApi?.addGraph(g);
+    if (!fig) { alert('Could not draw that graph on the PDF'); return; }
+    announce(describe(g) + ' added');
+    graphBox.close();
+    return;
+  }
   // put the graph under the current line and carry on below it
   readGraphs();
   const at = lines().indexOf(active);
@@ -1385,6 +1423,38 @@ customElements.whenDefined('math-field').then(() => {
           && (typeof box.value === 'string' || typeof box.value === 'number'))
           .map(box => ({ ...box, value: String(box.value) }));
       }
+      // Keep PDF graphs that still have a page, a place, and an equation that can be drawn
+      function readablePdfGraphs(graphs) {
+        if (graphs == null) return [];
+        if (!Array.isArray(graphs)) return null;
+        return graphs.filter(g => {
+          if (!g || typeof g !== 'object') return false;
+          if (!Number.isFinite(g.page) || !Number.isFinite(g.x) || !Number.isFinite(g.y)) return false;
+          try { drawGraph(g); return true; } catch (err) { return false; }
+        }).map(g => {
+          const kept = { page: g.page, x: g.x, y: g.y, eq: String(g.eq || ''), pts: String(g.pts || ''),
+            join: !!g.join, dotted: !!g.dotted };
+          if (Array.isArray(g.view) && g.view.length === 4 && g.view.every(n => Number.isFinite(Number(n)))) {
+            kept.view = g.view.map(Number);
+          }
+          return kept;
+        });
+      }
+      // Current backups store PDF work as { boxes, graphs }.
+      // A list of answer boxes is still read so a PDF already saved in this browser can restore.
+      function readablePdfWork(saved) {
+        if (Array.isArray(saved)) {
+          const boxes = readablePdfBoxes(saved);
+          return boxes ? { boxes, graphs: [], skippedBoxes: saved.length - boxes.length, skippedGraphs: 0 } : null;
+        }
+        if (!saved || typeof saved !== 'object') return null;
+        const boxes = readablePdfBoxes(saved.boxes);
+        if (!boxes) return null;
+        const graphs = readablePdfGraphs(saved.graphs);
+        if (!graphs) return { boxes, graphs: [], skippedBoxes: saved.boxes.length - boxes.length, skippedGraphs: 1 };
+        const rawGraphs = Array.isArray(saved.graphs) ? saved.graphs.length : 0;
+        return { boxes, graphs, skippedBoxes: saved.boxes.length - boxes.length, skippedGraphs: rawGraphs - graphs.length };
+      }
 
       // Read worksheets out of a backup. A bad worksheet or graph is skipped so the rest can be kept.
       function worksheetsFromBackup(data) {
@@ -1495,14 +1565,18 @@ customElements.whenDefined('math-field').then(() => {
           const { found, skipped } = worksheetsFromBackup(data);
           const pdfEntries = [];
           let skippedPdf = 0;
+          let skippedPdfGraphs = 0;
           if (data.pdf && typeof data.pdf === 'object' && !Array.isArray(data.pdf)) {
-            Object.entries(data.pdf).forEach(([key, boxes]) => {
+            Object.entries(data.pdf).forEach(([key, saved]) => {
               if (!key.startsWith(KEY + '-pdf:')) return;
-              const kept = readablePdfBoxes(boxes);
+              const kept = readablePdfWork(saved);
               if (!kept) { skippedPdf++; return; }
-              skippedPdf += boxes.length - kept.length;
-              // Keep local PDF answers when this file has none left that can be read
-              if (kept.length) pdfEntries.push([key, kept]);
+              skippedPdf += kept.skippedBoxes;
+              skippedPdfGraphs += kept.skippedGraphs;
+              // Keep local PDF work when this file has no answers or graphs left that can be read
+              if (kept.boxes.length || kept.graphs.length) {
+                pdfEntries.push([key, { boxes: kept.boxes, graphs: kept.graphs }]);
+              }
             });
           } else if (data.pdf != null) skippedPdf++;
 
@@ -1552,6 +1626,7 @@ customElements.whenDefined('math-field').then(() => {
           if (skipped.graphs) skips.push(skipped.graphs + ' graph(s)');
           if (skipped.lines) skips.push(skipped.lines + ' line(s)');
           if (skippedPdf) skips.push(skippedPdf + ' PDF answer(s)');
+          if (skippedPdfGraphs) skips.push(skippedPdfGraphs + ' PDF graph(s)');
           if (skippedPdfFiles) skips.push(skippedPdfFiles + ' PDF file(s)');
           if (skippedKeys) skips.push(skippedKeys + ' shortcut(s)');
           if (skippedPrefs) skips.push(skippedPrefs + ' setting(s)');
@@ -1575,7 +1650,7 @@ customElements.whenDefined('math-field').then(() => {
           persist();
           if (localStorage.getItem(STORE) !== JSON.stringify(db)) throw backupError('The restored worksheets could not be saved.');
 
-          pdfEntries.forEach(([key, boxes]) => localStorage.setItem(key, JSON.stringify(boxes)));
+          pdfEntries.forEach(([key, work]) => localStorage.setItem(key, JSON.stringify(work)));
           if (window.pdfFiles) {
             for (const item of restoredFiles) {
               pdfBefore.push({ hash: item.hash, prev: await window.pdfFiles.read(item.hash) });
@@ -1668,9 +1743,9 @@ customElements.whenDefined('math-field').then(() => {
     // The label path below is leftover from an older toolbar. Current tools are buttons.
     [...document.querySelectorAll('.actions .tool')].forEach(src => {
       if (src.classList.contains('pdf-only') && !document.body.classList.contains('pdf-open')) return;
-      // Worksheets stays in More while a PDF is open. New line, Graph, and Clear stay out, because they edit the hidden typed worksheet.
+      // Worksheets and Graph stay in More while a PDF is open. New line and Clear stay out, because they edit the hidden typed worksheet.
       if (!src.classList.contains('pdf-only') && document.body.classList.contains('pdf-open')
-          && ['newLineBtn', 'graphBtn', 'clearBtn'].includes(src.id)) return;
+          && ['newLineBtn', 'clearBtn'].includes(src.id)) return;
       const item = document.createElement('button');
       item.type = 'button';
       item.className = 'tool';

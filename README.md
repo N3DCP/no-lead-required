@@ -11,9 +11,9 @@ Created by Lucas Moeller with the assistance of generative AI.
 - Math typing with a custom Algebra and Calculus keyboard
 - Symbols list for inserting the same math without a mouse or touch (Shortcuts stay available)
 - Column addition, subtraction, multiplication and long division
-- Graphs between your lines of work: several equations per graph, points, inequalities and systems
-- Graph can use the current worksheet line, including fractions
-- Type math on top of a PDF worksheet, with Undo/Redo for those answers
+- Graphs between typed lines of work, or on a PDF page: several equations per graph, points, inequalities and systems
+- Graph can use the current worksheet line, or the focused PDF answer, including fractions
+- Type math on top of a PDF worksheet, with Undo/Redo for those answers and graphs
 - Multiple saved worksheets, Undo/Redo and `.nlr` backup files
 - Print to PDF, then email the work from your own email app
 - Your own keyboard shortcuts (works with Stream Deck hotkeys)
@@ -34,11 +34,11 @@ After that first online open, the installed desktop app works without internet, 
 - **Symbols:** open Symbols, or press F2 on a math line, then use the arrow keys and Enter.
 - **Math keyboard:** on a tablet or desktop, the math keyboard starts open. On a phone, including a phone held sideways, it stays closed until you open Math keyboard. The same button closes it. While it is open, Tab from a math line moves to the keys. Use the arrow keys and Enter to insert a symbol. Shift+Tab returns to the line. Escape closes the keyboard. On a phone held sideways, the keyboard leaves the current line and the bar above it on screen. Extra key rows scroll, and the keys stay large.
 - **Screen reader:** each math line is named, such as "Math line 1 of 2", and includes the spoken math. Text announces whether the line is in text mode or math mode. Enter speaks the new line. Tab reaches New line and a graph's Remove button. Opening or closing the math keyboard is announced.
-- **Graph:** put each equation on its own line in the Graph window. The current line is offered when Graph opens. Fractions such as `y = (1/2)x` work. Add another graph any time.
-- **PDF:** choose Open PDF, click where you want to answer, then Print / PDF. Undo and Redo cover PDF answers. A PDF is a worksheet in PDF format. Worksheets stays available while it is open, including in More on a phone. The PDF is listed with the other worksheets, and it can be opened again from Worksheets without choosing the file.
+- **Graph:** put each equation on its own line in the Graph window. The current line is offered when Graph opens. Fractions such as `y = (1/2)x` work. Add another graph any time. While a PDF is open, Graph stays available, including in More on a phone. Focus an answer, then Graph. The graph is drawn on that PDF page. Drag it, or use Alt and the arrow keys, to move it. Remove graph takes it off the page.
+- **PDF:** choose Open PDF, click where you want to answer, then Print / PDF. Undo and Redo cover PDF answers and graphs. A PDF is a worksheet in PDF format. Worksheets stays available while it is open, including in More on a phone. The PDF is listed with the other worksheets, and it can be opened again from Worksheets without choosing the file.
 - **Email:** enter the professor's address and choose Email PDF. On Chrome, Edge, and Safari, your email app opens with the PDF attached. The address is copied so you can paste it. Other browsers save the PDF and open a draft.
 - **Appearance:** theme, background color, and worksheet color.
-- **Backups:** Worksheets, then Download backup file. The file includes a checksum, the PDF files that were opened, and their answers. If a backup is damaged, restore keeps every worksheet, PDF file, PDF answer, shortcut, and setting that can still be read, and says what was skipped. Worksheets already saved stay. Restore puts those PDFs back and opens them with the saved answers. If a saved worksheet cannot be read, the previous good copy opens when there is one.
+- **Backups:** Worksheets, then Download backup file. The file includes a checksum, the PDF files that were opened, and their answers and graphs. If a backup is damaged, restore keeps every worksheet, PDF file, PDF answer, PDF graph, shortcut, and setting that can still be read, and says what was skipped. Worksheets already saved stay. Restore puts those PDFs back and opens them with the saved answers and graphs. If a saved worksheet cannot be read, the previous good copy opens when there is one.
 
 ## Running it
 Keep the worksheet files and the `vendor` folder together.
@@ -52,7 +52,7 @@ A downloaded copy can also be opened by double-clicking `index.html`. Keep the `
 To host it, turn on GitHub Pages in the repository settings.
 
 ## Your data
-Work is saved only in your browser. Worksheet text stays in the browser's small saved storage. PDF files are stored separately because they are larger. Each save is read back to confirm it stuck, and the last good copy is kept. Clearing browser data erases it, so download backups. Backups include the PDF files and their answers.
+Work is saved only in your browser. Worksheet text stays in the browser's small saved storage. PDF files are stored separately because they are larger. Each save is read back to confirm it stuck, and the last good copy is kept. Clearing browser data erases it, so download backups. Backups include the PDF files and their answers and graphs.
 
 ## Files
 - `index.html`: page structure
@@ -60,7 +60,7 @@ Work is saved only in your browser. Worksheet text stays in the browser's small 
 - `backup.js`: checksums and checks for backup files, including keeping readable parts of a damaged file
 - `pdf-store.js`: PDF files saved in the browser
 - `script.js`: lines, keyboard, graphs, saving
-- `pdf-worksheet.js`: typing on PDFs
+- `pdf-worksheet.js`: typing and graphs on PDFs
 - `shortcuts.js`: custom key bindings
 - `email.js`: makes the PDF and opens your email
 - `sw.js`: offline support

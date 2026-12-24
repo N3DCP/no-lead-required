@@ -1,7 +1,8 @@
-// --- Typing on top of a PDF worksheet ---
+// --- Typing and graphs on top of a PDF worksheet ---
 // Pages are drawn with PDF.js. Each answer is a <math-field> placed by
 // percentage, so it stays put at any screen or print size.
-// The PDF bytes are stored in IndexedDB. Answers stay in localStorage,
+// A graph is a figure on the same page, placed by percentage the same way.
+// The PDF bytes are stored in IndexedDB. Answers and graphs stay in localStorage,
 // keyed by a SHA-256 of those bytes, so restore can reopen the same file.
 (() => {
   // PDF.js 4.10.38 lives in vendor/ so opening a PDF does not need the internet.
@@ -20,13 +21,39 @@
   let loading = false;                 // true while Undo or restore is putting answers back
 
   // Current answer boxes, as plain data
-  function snapshot() {
+  function snapshotBoxes() {
     return [...holder.querySelectorAll('math-field')].map(f => ({
       page: Number(f.parentNode.dataset.page), x: Number(f.dataset.x), y: Number(f.dataset.y), value: f.value
     }));
   }
 
-  // Save the position and text of every answer box for this PDF
+  // Current PDF graphs, including where each one sits on its page
+  function snapshotGraphs() {
+    return [...holder.querySelectorAll('figure.pdf-graph')].map(fig => ({
+      ...fig.graph,
+      page: Number(fig.parentNode.dataset.page),
+      x: Number(fig.dataset.x),
+      y: Number(fig.dataset.y)
+    }));
+  }
+
+  // Answers and graphs together, so Undo, close, and backup keep both
+  function snapshot() {
+    return { boxes: snapshotBoxes(), graphs: snapshotGraphs() };
+  }
+
+  // A PDF already saved in this browser may still be a list of answer boxes.
+  // Newer saves are { boxes, graphs }. Either form can be put back on the page.
+  function pdfWorkFrom(saved) {
+    if (Array.isArray(saved)) return { boxes: saved, graphs: [] };
+    if (!saved || typeof saved !== 'object') return { boxes: [], graphs: [] };
+    return {
+      boxes: Array.isArray(saved.boxes) ? saved.boxes : [],
+      graphs: Array.isArray(saved.graphs) ? saved.graphs : []
+    };
+  }
+
+  // Save the answers and graphs for this PDF
   function saveBoxes() {
     if (!storeKey) return;
     try { localStorage.setItem(storeKey, JSON.stringify(snapshot())); }
@@ -40,6 +67,20 @@
     f.dataset.y = Math.max(0, Math.min(97, y));
     f.style.left = f.dataset.x + '%';
     f.style.top = f.dataset.y + '%';
+  }
+
+  // Keep a graph on its page. The graph is wider than an answer box, so the
+  // right and bottom edges stop sooner.
+  function placeGraph(fig, x, y) {
+    fig.dataset.x = Math.max(0, Math.min(54, x));
+    fig.dataset.y = Math.max(0, Math.min(70, y));
+    fig.style.left = fig.dataset.x + '%';
+    fig.style.top = fig.dataset.y + '%';
+  }
+
+  // The page on screen, used when Graph is opened with no answer focused
+  function visiblePage() {
+    return [...holder.children].find(p => p.getBoundingClientRect().bottom > 120) || holder.lastElementChild;
   }
 
   // Hidden worksheet lines can keep the math keyboard, so release them first
@@ -89,11 +130,104 @@
     return f;
   }
 
-  // Put a saved list of answers back onto the open pages
-  function applyBoxes(boxes) {
+  // Draw one graph on a PDF page. Drag it, or use Alt and the arrow keys, to move it.
+  function mountGraph(page, x, y, spec) {
+    if (!page || typeof drawGraph !== 'function' || typeof describe !== 'function') return null;
+    const g = {
+      eq: spec.eq || '',
+      pts: spec.pts || '',
+      join: !!spec.join,
+      dotted: !!spec.dotted
+    };
+    if (Array.isArray(spec.view)) g.view = spec.view;
+    let svg;
+    try { svg = drawGraph(g); }
+    catch (e) { return null; }
+    const fig = document.createElement('figure');
+    fig.className = 'pdf-graph';
+    fig.tabIndex = 0;
+    fig.innerHTML = svg + '<figcaption></figcaption><button type="button" class="graph-remove">Remove graph</button>';
+    fig.querySelector('figcaption').textContent = describe(g);
+    const drawn = fig.querySelector('svg');
+    drawn.setAttribute('role', 'img');
+    drawn.setAttribute('aria-label', describe(g));
+    fig.setAttribute('aria-label', describe(g) + ' on page ' + page.dataset.page + '. Drag, or Alt plus arrow keys, to move it.');
+    fig.querySelector('button').setAttribute('aria-label', 'Remove ' + describe(g));
+    fig.graph = g;
+    placeGraph(fig, Number(x) || 0, Number(y) || 0);
+    fig.querySelector('button').addEventListener('click', e => {
+      e.stopPropagation();
+      const gone = describe(g);
+      fig.remove();
+      saveBoxes();
+      announce(gone + ' removed');
+    });
+    // Dragging must not also click the page and add an answer box
+    fig.addEventListener('pointerdown', e => {
+      if (e.target.closest('button')) return;
+      e.preventDefault();
+      e.stopPropagation();
+      fig.focus();
+      const startX = e.clientX, startY = e.clientY;
+      const origX = Number(fig.dataset.x), origY = Number(fig.dataset.y);
+      const pageBox = page.getBoundingClientRect();
+      fig.setPointerCapture(e.pointerId);
+      const move = ev => {
+        placeGraph(fig,
+          origX + (ev.clientX - startX) / pageBox.width * 100,
+          origY + (ev.clientY - startY) / pageBox.height * 100);
+      };
+      const up = ev => {
+        fig.releasePointerCapture(ev.pointerId);
+        fig.removeEventListener('pointermove', move);
+        fig.removeEventListener('pointerup', up);
+        fig.removeEventListener('pointercancel', up);
+        saveBoxes();
+      };
+      fig.addEventListener('pointermove', move);
+      fig.addEventListener('pointerup', up);
+      fig.addEventListener('pointercancel', up);
+    });
+    fig.addEventListener('keydown', e => {
+      const move = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
+      if (e.altKey && move) {
+        placeGraph(fig, Number(fig.dataset.x) + move[0], Number(fig.dataset.y) + move[1]);
+      } else if ((e.key === 'Backspace' || e.key === 'Delete') && document.activeElement === fig) {
+        const gone = describe(g);
+        fig.remove();
+        announce(gone + ' removed');
+      } else return;
+      e.preventDefault();
+      e.stopPropagation();
+      saveBoxes();
+    });
+    page.appendChild(fig);
+    return fig;
+  }
+
+  // Add a graph from the Graph window. It sits near the focused answer when there is one.
+  function addGraph(spec) {
+    const field = active && active.isConnected && active.closest('#pdfPages') ? active : null;
+    const page = field ? field.parentNode : visiblePage();
+    if (!page) return null;
+    const x = field ? Number(field.dataset.x) + 6 : 28;
+    const y = field ? Number(field.dataset.y) + 8 : 28;
+    const fig = mountGraph(page, x, y, spec);
+    if (fig) {
+      saveBoxes();
+      fig.focus();
+      fig.scrollIntoView({ block: 'nearest' });
+    }
+    return fig;
+  }
+
+  // Put saved answers and graphs back onto the open pages
+  function applyBoxes(saved) {
+    const work = pdfWorkFrom(saved);
     loading = true;
-    holder.querySelectorAll('math-field').forEach(f => f.remove());
-    (boxes || []).forEach(b => holder.children[b.page - 1] && addBox(holder.children[b.page - 1], b.x, b.y, b.value));
+    holder.querySelectorAll('math-field, figure.pdf-graph').forEach(el => el.remove());
+    work.boxes.forEach(b => holder.children[b.page - 1] && addBox(holder.children[b.page - 1], b.x, b.y, b.value));
+    work.graphs.forEach(g => holder.children[g.page - 1] && mountGraph(holder.children[g.page - 1], g.x, g.y, g));
     saveBoxes();
     loading = false;
   }
@@ -191,7 +325,7 @@
     await openPdf(file);
   }
 
-  // Draw each page, then bring back saved answers
+  // Draw each page, then bring back saved answers and graphs
   async function openPdf(file) {
     const pdfjs = await loadPdfLibrary();
     // Read the file once: the hash names the saved answers, and PDF.js draws the pages.
@@ -243,8 +377,13 @@
     let saved = [];
     // Unreadable saved answers stay unused, and the PDF still opens.
     try { saved = JSON.parse(localStorage.getItem(storeKey)) || []; } catch (e) {}
+    const work = pdfWorkFrom(saved);
     loading = true;
-    saved.forEach(b => pages[b.page - 1] && addBox(pages[b.page - 1], b.x, b.y, b.value));
+    work.boxes.forEach(b => pages[b.page - 1] && addBox(pages[b.page - 1], b.x, b.y, b.value));
+    work.graphs.forEach(g => pages[g.page - 1] && mountGraph(pages[g.page - 1], g.x, g.y, g));
+    // Rewrite an older list of answers into the current save, including an empty graph list.
+    // loading stays true so this rewrite is not a new Undo step.
+    if (Array.isArray(saved) && localStorage.getItem(storeKey) != null) saveBoxes();
     loading = false;
     announce('PDF opened, ' + pages.length + (pages.length === 1 ? ' page' : ' pages'));
     document.dispatchEvent(new Event('nlr-pdf-opened'));
@@ -269,7 +408,7 @@
     saveBoxes();
   });
 
-  // Save the answers, then return to the typed worksheet. Switching worksheets uses this too.
+  // Save the answers and graphs, then return to the typed worksheet. Switching worksheets uses this too.
   function closePdf() {
     if (!document.body.classList.contains('pdf-open')) return;
     saveBoxes();
@@ -289,12 +428,13 @@
 
   document.getElementById('sheetsBtn')?.addEventListener('click', () => { refreshSavedPdfs(); });
 
-  // Used by Undo, Redo, backup and restore. Storage keys stay math-worksheet-pdf: plus the file hash.
+  // Used by Undo, Redo, Graph, backup and restore. Storage keys stay math-worksheet-pdf: plus the file hash.
   window.pdfApi = {
     isOpen: () => document.body.classList.contains('pdf-open'),
     snapshot,
     save: saveBoxes,
     apply: applyBoxes,
+    addGraph,
     openStored,
     close: closePdf,
     refreshSavedPdfs,

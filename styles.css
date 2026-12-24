@@ -288,6 +288,8 @@ body, body .ML__keyboard {
   body { padding: 0 !important; }
   .who::placeholder { color: transparent; }
   dialog, figure button { display: none !important; }
+  /* Print the graph itself. The move and remove controls stay on screen only. */
+  .page figure.pdf-graph { cursor: default; background: #fff; }
   :root { --paper: white !important; --ink: black !important; }
   body { background: white; padding: 0; }
   .toolbar { display: none !important; }
@@ -315,12 +317,27 @@ body, body .ML__keyboard {
 /* Typing on a PDF */
 .page { position: relative; margin-bottom: 16px; container-type: inline-size; break-after: page; }
 .page canvas { display: block; width: 100%; cursor: crosshair; box-shadow: 0 0 6px rgba(0,0,0,0.25); }
-.page math-field { position: absolute; width: auto; min-width: 8%; font-size: 2.4cqw; padding: 0; color: #111; }
+.page math-field { position: absolute; width: auto; min-width: 8%; font-size: 2.4cqw; padding: 0; color: #111; z-index: 3; }
 .page math-field:focus-within { background: rgba(220, 252, 231, 0.9); }
+/* A PDF graph sits on the page the same way an answer box does, so print and email pick it up */
+.page figure.pdf-graph {
+  position: absolute;
+  width: 46%;
+  max-width: none;
+  margin: 0;
+  z-index: 2;
+  background: rgba(255, 255, 255, 0.94);
+  color: #111;
+  cursor: grab;
+  touch-action: none;
+}
+.page figure.pdf-graph:focus-visible { outline: 3px solid #facc15; outline-offset: 2px; }
+.page figure.pdf-graph .graph-remove { background: #fff; }
 /* PDF mode hides the typed worksheet. Worksheets stays, so a PDF can still be listed, backed up, and reopened.
-   Graphs sit inside #sheet; #graphs is an unused leftover.
-   New line, Graph, and Clear stay hidden because they edit the typed worksheet that is not on screen. */
-.pdf-only, body.pdf-open :is(.header-line, #sheet, #graphs, #newLineBtn, #graphBtn, #clearBtn) { display: none !important; }
+   Typed-worksheet graphs sit inside #sheet; #graphs is an unused leftover.
+   Graph stays available, because a PDF answer can be graphed onto the open page.
+   New line and Clear stay hidden because they edit the typed worksheet that is not on screen. */
+.pdf-only, body.pdf-open :is(.header-line, #sheet, #graphs, #newLineBtn, #clearBtn) { display: none !important; }
 body.pdf-open .pdf-only { display: flex !important; }
 body.pdf-open .paper { padding: 12px; }
 @media print {
