@@ -125,11 +125,33 @@
     return globalThis.pdfjsLib;
   }
 
+  // Answers belong to a hash of the PDF bytes, so two files with the same
+  // name and size stay separate. Older saves used the file name and size.
+  // If that older save is still here, move it onto the hash when this file opens.
+  async function pdfAnswerKey(file, data) {
+    const key = KEY + '-pdf:' + await sha256Bytes(data);
+    const oldKey = KEY + '-pdf:' + file.name + ':' + file.size;
+    try {
+      if (localStorage.getItem(key) == null) {
+        const old = localStorage.getItem(oldKey);
+        if (old != null) localStorage.setItem(key, old);
+      }
+      // Drop the old name-and-size key so a different PDF with that name and
+      // size does not pick up these answers. Keep the old key if the hash save failed.
+      if (oldKey !== key && localStorage.getItem(key) != null) localStorage.removeItem(oldKey);
+    } catch (e) {}
+    return key;
+  }
+
   // Draw each page, then bring back saved answers
   async function openPdf(file) {
     const pdfjs = await loadPdfLibrary();
+    // Read the file once: the hash names the saved answers, and PDF.js draws the pages.
+    // Copy the bytes before PDF.js, because that library may take ownership of the buffer.
+    const data = await file.arrayBuffer();
+    const answerKey = await pdfAnswerKey(file, data);
     const doc = await pdfjs.getDocument({
-      data: await file.arrayBuffer(),
+      data: data.slice(0),
       standardFontDataUrl: PDFJS + 'standard_fonts/',
       // Vendor character maps are packed .bcmap files
       cMapUrl: PDFJS + 'cmaps/', cMapPacked: true
@@ -166,8 +188,8 @@
     document.title = file.name.replace(/\.pdf$/i, '') + ' - ' + SITE_NAME;
     document.body.classList.add('pdf-open');
     active = null;
-    // Answers belong to this file name and size. The PDF bytes themselves are not stored.
-    storeKey = KEY + '-pdf:' + file.name + ':' + file.size;
+    // The PDF bytes themselves are not stored. Reopening the same file finds this hash.
+    storeKey = answerKey;
     let saved = [];
     // Unreadable saved answers stay unused, and the PDF still opens.
     try { saved = JSON.parse(localStorage.getItem(storeKey)) || []; } catch (e) {}
@@ -208,7 +230,7 @@
     document.dispatchEvent(new Event('nlr-pdf-closed'));
   });
 
-  // Used by Undo, Redo, backup and restore. Storage keys stay math-worksheet-pdf:...
+  // Used by Undo, Redo, backup and restore. Storage keys stay math-worksheet-pdf: plus the file hash.
   window.pdfApi = {
     isOpen: () => document.body.classList.contains('pdf-open'),
     snapshot,
