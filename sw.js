@@ -3,11 +3,13 @@
 // so the page can open without internet after the browser has saved it.
 // Works over https (such as GitHub Pages) or a local server.
 // A double-clicked file cannot use this service worker. That copy reads vendor/ directly.
+// Change this name when the saved file list changes, so browsers drop the previous offline copy.
 const CACHE = 'no-lead-v8';
 const FILES = [
   './',
   'index.html',
   'styles.css',
+  // backup.js and email.js are app files. html2canvas is needed only when Email is used.
   'backup.js',
   'script.js',
   'pdf-worksheet.js',
@@ -241,6 +243,7 @@ self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES)).then(() => self.skipWaiting()));
 });
 self.addEventListener('activate', e => e.waitUntil(
+  // A new cache name takes effect only after the old saved copies are deleted.
   caches.keys().then(keys => Promise.all(keys.filter(k => k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim())
 ));
 
@@ -251,6 +254,7 @@ self.addEventListener('fetch', e => {
   const download = () => fetch(e.request).then(res => {
     if (res.ok) {
       const copy = res.clone();
+      // A later successful download updates the saved copy, so the next offline open is current.
       e.waitUntil(caches.open(CACHE).then(c => c.put(e.request, copy)));
     }
     return res;

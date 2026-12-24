@@ -51,6 +51,7 @@ body {
 .date { font-size: 0.9rem; opacity: 0.55; white-space: nowrap; }
 .who { border: 0; background: transparent; color: inherit; font: inherit; width: 22%; min-width: 0; }
 .who::placeholder, #docTitle::placeholder { color: color-mix(in srgb, var(--ink) 38%, transparent); }
+/* Leftover toolbar color-picker rules. Appearance now holds the color pickers. */
 .swatch { gap: 8px; font-size: 0.95rem; }
 .swatch input { width: 32px; height: 32px; border: 0; background: none; cursor: pointer; }
 
@@ -123,6 +124,7 @@ math-field:not(.current)::part(virtual-keyboard-toggle) { visibility: hidden; }
   margin: 0 auto;
 }
 
+/* Leftover heading from the older labeled toolbar. The current page does not use this class. */
 .toolbar-label {
   font-size: 0.72rem;
   text-transform: uppercase;
@@ -131,6 +133,7 @@ math-field:not(.current)::part(virtual-keyboard-toggle) { visibility: hidden; }
   margin-bottom: 8px;
 }
 
+/* Leftover toolbar row from the older labeled toolbar. The current page does not use this class. */
 .row {
   display: flex;
   flex-wrap: wrap;
@@ -187,12 +190,14 @@ math-field:not(.current)::part(virtual-keyboard-toggle) { visibility: hidden; }
   flex-wrap: wrap;
   align-items: center;
 }
+/* Writing and Document stay grouped so the toolbar is a set of actions */
 .tool-group {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
   align-items: center;
 }
+/* A divider keeps Writing and Document as two sets of actions */
 .tool-group + .tool-group {
   padding-left: 14px;
   border-left: 1px solid color-mix(in srgb, var(--toolbar-text) 18%, transparent);
@@ -312,6 +317,7 @@ body, body .ML__keyboard {
 .page canvas { display: block; width: 100%; cursor: crosshair; box-shadow: 0 0 6px rgba(0,0,0,0.25); }
 .page math-field { position: absolute; width: auto; min-width: 8%; font-size: 2.4cqw; padding: 0; color: #111; }
 .page math-field:focus-within { background: rgba(220, 252, 231, 0.9); }
+/* PDF mode hides the worksheet. Graphs sit inside #sheet; #graphs is an unused leftover. */
 .pdf-only, body.pdf-open :is(.header-line, #sheet, #graphs, #newLineBtn, #sheetsBtn, #graphBtn, #clearBtn) { display: none !important; }
 body.pdf-open .pdf-only { display: flex !important; }
 body.pdf-open .paper { padding: 12px; }

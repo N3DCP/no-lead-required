@@ -6,6 +6,7 @@
 
 const BACKUP_FORMAT = 'no-lead-required-backup';
 const BACKUP_VERSION = 2;
+// Skip huge files so opening or restoring a backup cannot freeze the page.
 const BACKUP_MAX_BYTES = 20 * 1024 * 1024;
 
 // JSON with object keys in a fixed order, so the same data always hashes the same way
@@ -67,6 +68,7 @@ function sha256Fallback(text) {
   return [h0, h1, h2, h3, h4, h5, h6, h7].map(n => n.toString(16).padStart(8, '0')).join('');
 }
 
+// Prefer the browser's hash. Some file:// copies block that, so fall back.
 async function sha256Hex(text) {
   if (globalThis.crypto?.subtle) {
     try {
@@ -90,6 +92,7 @@ async function packBackup(data) {
   };
 }
 
+// Mark a restore error so a later catch can show this message instead of a generic failure.
 function backupError(message) {
   const err = new Error(message);
   err.backup = true;
@@ -175,6 +178,7 @@ async function readBackup(text) {
 
   const notes = [];
   if (parsedResult.repaired) notes.push('The file was incomplete, so the part that could still be read was kept.');
+  // Older backups have no format name and no data wrapper. The file itself is the data.
   const legacy = parsed.format !== BACKUP_FORMAT && !(parsed.data && typeof parsed.data === 'object');
   if (parsed.format === BACKUP_FORMAT && parsed.version !== BACKUP_VERSION) {
     notes.push('This backup was made by a different version. Readable parts were kept.');
@@ -200,7 +204,8 @@ async function readBackup(text) {
   return { data, legacy, checksum, checksumOk, repaired: parsedResult.repaired, notes };
 }
 
-// A saved worksheet list is usable only when it has a current worksheet with lines
+// A saved worksheet list is usable only when every worksheet has a lines array.
+// One bad worksheet makes the whole local save count as damaged.
 function sheetsAreValid(db) {
   if (!db || typeof db !== 'object' || !db.list || typeof db.list !== 'object') return false;
   const ids = Object.keys(db.list);

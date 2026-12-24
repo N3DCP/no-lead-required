@@ -4,8 +4,11 @@ document.title = SITE_NAME;
 
 // HOW THIS SCRIPT WORKS
 // Each line of work is its own <math-field> element (from MathLive) inside #sheet.
-// Everything is saved in the browser with localStorage; nothing is sent to a server.
-// Order: helpers, graphing, colors, lines, then page setup and buttons.
+// Graphs are drawn as figures between those lines. Everything is saved in the
+// browser with localStorage; nothing is sent to a server.
+// Order: helpers, colors, graphing, lines, then page setup, the math keyboard,
+// saved worksheets, PDF undo, and backup salvage. Bottom-bar buttons sit with
+// that page setup.
 const KEY = 'math-worksheet';
 const sheet = document.getElementById('sheet');
 let active = null;   // the line being typed on
@@ -510,6 +513,10 @@ customElements.whenDefined('math-field').then(() => {
   MathfieldElement.fontsDirectory = new URL('vendor/mathlive/fonts/', pageUrl).href;
   MathfieldElement.soundsDirectory = new URL('vendor/mathlive/sounds/', pageUrl).href;
 
+  // Paint the last single-worksheet save first, so the page is not blank.
+  // Older copies still store the lines in math-worksheet and the graphs in
+  // math-worksheet-graphs. The worksheet list in math-worksheet-sheets takes
+  // over later, after this first paint.
   let saved = [];
   try { saved = JSON.parse(localStorage.getItem(KEY)) || []; } catch (e) {}
   (saved.length ? saved : ['']).forEach(v => addLine(sheet.lastElementChild, v));
@@ -525,7 +532,9 @@ customElements.whenDefined('math-field').then(() => {
     else { active = last; newLine(); }
   });
 
-  // Stop toolbar buttons from stealing the cursor
+  // Stop toolbar buttons from stealing the cursor. The .swatch exception is
+  // leftover from color pickers that used to sit in the toolbar. Those pickers
+  // now live in Appearance, and nothing on the page uses .swatch.
   document.querySelector('.toolbar').addEventListener('pointerdown', e => {
     if (!e.target.closest('.swatch')) e.preventDefault();
   });
@@ -628,9 +637,13 @@ customElements.whenDefined('math-field').then(() => {
 
   // On-screen keys are plain boxes by default, so give them names and keyboard control
   let keyboardWatch = null;
+  // MathLive draws the on-screen keyboard. This finds that keyboard so the keys
+  // can be named and reached from the keyboard.
   function mathKeyboard() {
     return document.querySelector('.ML__keyboard');
   }
+  // Keys that are actually on screen. Layer tabs, including the current tab,
+  // are included because they switch the visible keys.
   function keyboardItems() {
     const root = mathKeyboard();
     if (!root) return [];
@@ -646,6 +659,8 @@ customElements.whenDefined('math-field').then(() => {
     if (text) return text;
     return 'Math key';
   }
+  // Name each visible key and keep only one in the Tab order, so Tab reaches
+  // the keyboard once and the arrow keys then move between keys.
   function prepareMathKeyboard() {
     const root = mathKeyboard();
     if (!root || !root.classList.contains('is-visible')) return;
@@ -663,6 +678,7 @@ customElements.whenDefined('math-field').then(() => {
       el.tabIndex = i === (current < 0 ? 0 : current) ? 0 : -1;
     });
   }
+  // Move by one visible key and wrap, so the keyboard can be used without a mouse.
   function moveKeyboardFocus(from, delta) {
     const items = keyboardItems();
     if (!items.length) return;
@@ -855,12 +871,14 @@ customElements.whenDefined('math-field').then(() => {
       if (sheetsAreValid(db) && !db.list[db.current]) db.current = Object.keys(db.list)[0];
       let past = [], future = [], now, warned = false;
 
-      // Write all worksheets to browser storage
+      // Write all worksheets to browser storage, then show the current name in
+      // the tab and the title box. The title box is left alone while it is
+      // being typed, so the cursor does not jump.
       function persist() {
-    // Show the worksheet's name in the browser tab and at the top of the page
-    document.title = (db.list[db.current].title.trim() || 'Untitled') + ' - ' + SITE_NAME;
-    const heading = document.getElementById('docTitle');
-    if (document.activeElement !== heading) heading.value = db.list[db.current].title;
+        // Show the worksheet's name in the browser tab and at the top of the page
+        document.title = (db.list[db.current].title.trim() || 'Untitled') + ' - ' + SITE_NAME;
+        const heading = document.getElementById('docTitle');
+        if (document.activeElement !== heading) heading.value = db.list[db.current].title;
         try {
           // Keep the last readable copy so a later damaged save can be rolled back.
           // A failed copy must not stop the current worksheet from saving.
@@ -1249,7 +1267,8 @@ customElements.whenDefined('math-field').then(() => {
   const moreList = document.getElementById('moreList');
   document.getElementById('moreBtn').addEventListener('click', () => {
     moreList.replaceChildren();
-    // Buttons now sit inside writing and document groups, so look through the groups
+    // Buttons now sit inside writing and document groups, so look through the groups.
+    // The label path below is leftover from an older toolbar. Current tools are buttons.
     [...document.querySelectorAll('.actions .tool')].forEach(src => {
       if (src.classList.contains('pdf-only') && !document.body.classList.contains('pdf-open')) return;
       if (!src.classList.contains('pdf-only') && document.body.classList.contains('pdf-open')

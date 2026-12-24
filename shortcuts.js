@@ -63,6 +63,7 @@
     const symbol = SYMBOLS.find(([label]) => label === name);
     if (!symbol) return;
     field.focus();
+    // Long-division lines turn Add row into a full step through the wrappers in script.js and pdf-worksheet.js
     if (symbol[1] === 'addRow') field.executeCommand('addRowAfter');
     else field.insert(symbol[1], { focus: true, selectionMode: 'placeholder' });
     field.dispatchEvent(new Event('input', { bubbles: true }));
