@@ -832,11 +832,27 @@ customElements.whenDefined('math-field').then(() => {
       document.addEventListener('nlr-pdf-changed', () => save());
       const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
       let db = null;
-      try { db = JSON.parse(localStorage.getItem(STORE)); }
-  catch (e) {
-    try { localStorage.setItem(STORE + '-damaged', localStorage.getItem(STORE)); } catch (err) {}
-    alert('Your saved worksheets could not be read. A copy was kept in this browser.');
-  }
+      let rawSheets = null;
+      let unreadable = false;
+      // A blocked browser store should not stop the worksheet from opening
+      try { rawSheets = localStorage.getItem(STORE); }
+      catch (e) { unreadable = true; }
+      try { db = rawSheets ? JSON.parse(rawSheets) : null; }
+      catch (e) { unreadable = true; db = null; }
+      // Keep a damaged copy, then open the previous good save when there is one
+      if (unreadable || (rawSheets && !sheetsAreValid(db))) {
+        try { localStorage.setItem(STORE + '-damaged', rawSheets); } catch (err) {}
+        db = null;
+        try {
+          const previous = JSON.parse(localStorage.getItem(STORE + '-previous'));
+          if (sheetsAreValid(previous)) db = previous;
+        } catch (err) {}
+        alert(db
+          ? 'Your saved worksheets were damaged. The previous good copy was opened.'
+          : 'Your saved worksheets could not be read. A copy was kept in this browser.');
+      }
+      // If the open worksheet id is missing, open the first saved worksheet instead of starting over
+      if (sheetsAreValid(db) && !db.list[db.current]) db.current = Object.keys(db.list)[0];
       let past = [], future = [], now, warned = false;
 
       // Write all worksheets to browser storage
@@ -845,11 +861,40 @@ customElements.whenDefined('math-field').then(() => {
     document.title = (db.list[db.current].title.trim() || 'Untitled') + ' - ' + SITE_NAME;
     const heading = document.getElementById('docTitle');
     if (document.activeElement !== heading) heading.value = db.list[db.current].title;
-        try { localStorage.setItem(STORE, JSON.stringify(db)); }
+        try {
+          // Keep the last readable copy so a later damaged save can be rolled back.
+          // A failed copy must not stop the current worksheet from saving.
+          try {
+            const previous = localStorage.getItem(STORE);
+            if (previous && previous !== JSON.stringify(db) && sheetsAreValid(JSON.parse(previous))) {
+              localStorage.setItem(STORE + '-previous', previous);
+            }
+          } catch (err) {}
+          const text = JSON.stringify(db);
+          localStorage.setItem(STORE, text);
+          // Read the save back. A write that did not stick is treated as a failed save.
+          if (localStorage.getItem(STORE) !== text) throw new Error('save mismatch');
+          localStorage.setItem(KEY + '-saved-at', new Date().toISOString());
+          showSaveStatus();
+        }
         catch (e) {
+          const line = document.getElementById('saveStatus');
+          if (line) line.textContent = 'This browser could not save your work.';
           if (!warned) alert('This browser could not save your work. Save a PDF before closing.');
           warned = true;
         }
+      }
+
+      // Tell the Worksheets window when this browser last saved
+      function showSaveStatus() {
+        const line = document.getElementById('saveStatus');
+        if (!line) return;
+        let when = '';
+        try { when = localStorage.getItem(KEY + '-saved-at') || ''; } catch (err) {}
+        const date = when ? new Date(when) : null;
+        line.textContent = date && !Number.isNaN(date.getTime())
+          ? 'Last saved in this browser: ' + date.toLocaleString()
+          : 'Not saved in this browser yet.';
       }
 
       // Rebuild the page from saved data
@@ -857,7 +902,9 @@ customElements.whenDefined('math-field').then(() => {
         sheet.replaceChildren();
         active = null;
         (state.lines.length ? state.lines : ['']).forEach(v => addLine(sheet.lastElementChild, v));
-        graphs = state.graphs.slice();
+        // A graph that cannot be drawn is left out, so the rest of the worksheet still opens
+        const savedGraphs = Array.isArray(state.graphs) ? state.graphs : [];
+        graphs = savedGraphs.filter(g => { try { drawGraph(g); return true; } catch (err) { return false; } });
         showGraphs();
         refreshLineLabels();
         go(lastLine());
@@ -924,7 +971,7 @@ customElements.whenDefined('math-field').then(() => {
       document.getElementById('redoBtn').addEventListener('click', () => step(future, past, 'redo'));
       window.addEventListener('pagehide', flush);
 
-      if (db && db.list && db.list[db.current]) open(db.current);
+      if (sheetsAreValid(db) && db.list[db.current]) open(db.current);
       else {                                 // first run: keep the work already on the page
         const id = newId();
         db = { current: id, list: { [id]: { title: 'Worksheet 1', ...snapshot() } } };
@@ -952,7 +999,7 @@ customElements.whenDefined('math-field').then(() => {
         return id;
       }
       document.getElementById('sheetsBtn').addEventListener('click', () => {
-        flush(); listSheets(); document.getElementById('sheetBox').showModal();
+        flush(); listSheets(); showSaveStatus(); document.getElementById('sheetBox').showModal();
       });
       pick.addEventListener('change', () => { flush(); open(pick.value); listSheets(); });
       title.addEventListener('input', () => {
@@ -985,73 +1032,216 @@ customElements.whenDefined('math-field').then(() => {
         } catch (e) {}
         return pdf;
       }
-      // Download worksheets, PDF answers, shortcuts, and a few personal settings
-      document.getElementById('backupBtn').addEventListener('click', () => {
-        flush();
-        if (window.pdfApi?.isOpen()) window.pdfApi.save();
-        let keys = {};
-        try { keys = JSON.parse(localStorage.getItem(KEY + '-keys')) || {}; } catch (e) {}
-        const prefs = {};
-        ['nameIn', 'classIn', 'theme', 'prof'].forEach(id => {
-          try { prefs[id] = localStorage.getItem(KEY + '-' + id) || ''; } catch (e) {}
+      // Keep the PDF answers that still have a page, a place, and text
+      function readablePdfBoxes(boxes) {
+        if (!Array.isArray(boxes)) return null;
+        return boxes.filter(box =>
+          box && typeof box === 'object'
+          && Number.isFinite(box.page) && Number.isFinite(box.x) && Number.isFinite(box.y)
+          && (typeof box.value === 'string' || typeof box.value === 'number'))
+          .map(box => ({ ...box, value: String(box.value) }));
+      }
+
+      // Read worksheets out of a backup. A bad worksheet or graph is skipped so the rest can be kept.
+      function worksheetsFromBackup(data) {
+        const skipped = { sheets: 0, graphs: 0, lines: 0 };
+        if (!data || typeof data.list !== 'object' || Array.isArray(data.list)) return { found: [], skipped };
+        const found = Object.values(data.list).flatMap(d => {
+          if (!d || !Array.isArray(d.lines)) { skipped.sheets++; return []; }
+          const graphs = Array.isArray(d.graphs) ? d.graphs : [];
+          const kept = graphs.filter(g => { try { drawGraph(g); return true; } catch (err) { return false; } });
+          skipped.graphs += graphs.length - kept.length;
+          const lines = d.lines.flatMap(v => {
+            if (typeof v === 'string') return [v];
+            if (typeof v === 'number') return [String(v)];
+            skipped.lines++;
+            return [];
+          });
+          return [{ title: String(d.title ?? 'Worksheet'), lines: lines.length ? lines : [''], graphs: kept }];
         });
-        const payload = { ...db, keys, prefs, pdf: readPdfStore() };
-        const link = document.createElement('a');
-        link.href = URL.createObjectURL(new Blob([JSON.stringify(payload)], { type: 'application/octet-stream' }));
-        link.download = 'worksheets-backup.nlr';
-        link.click();
-        setTimeout(() => URL.revokeObjectURL(link.href), 1000);
-      });
-      // Restoring adds copies, so nothing already saved is overwritten
-      document.getElementById('restoreIn').addEventListener('change', async e => {
+        return { found, skipped };
+      }
+
+      // Remember the browser values a restore is about to replace, so a failed write can be undone
+      function snapshotStorage(keys) {
+        const snap = {};
+        keys.forEach(key => { snap[key] = localStorage.getItem(key); });
+        return snap;
+      }
+      function putBackStorage(snap) {
+        Object.entries(snap).forEach(([key, value]) => {
+          if (value === null) localStorage.removeItem(key);
+          else localStorage.setItem(key, value);
+        });
+      }
+
+      // Download worksheets, PDF answers, shortcuts, and a few personal settings
+      document.getElementById('backupBtn').addEventListener('click', async () => {
+        const status = document.getElementById('backupStatus');
         try {
-          const data = JSON.parse(await e.target.files[0].text());
-          const found = Object.values(data.list)
-            .filter(d => d && Array.isArray(d.lines) && Array.isArray(d.graphs))
-        .map(d => ({ title: String(d.title ?? 'Worksheet'),
-          lines: d.lines.filter(v => typeof v === 'string'),
-          graphs: d.graphs.filter(g => { try { drawGraph(g); return true; } catch (err) { return false; } }) }));
-          if (!found.length) throw new Error('empty');
+          flush();
+          if (window.pdfApi?.isOpen()) window.pdfApi.save();
+          let keys = {};
+          try { keys = JSON.parse(localStorage.getItem(KEY + '-keys')) || {}; } catch (e) {}
+          const prefs = {};
+          ['nameIn', 'classIn', 'theme', 'prof'].forEach(id => {
+            try { prefs[id] = localStorage.getItem(KEY + '-' + id) || ''; } catch (e) {}
+          });
+          const data = {
+            savedAt: new Date().toISOString(),
+            current: db.current,
+            list: db.list,
+            keys,
+            prefs,
+            pdf: readPdfStore()
+          };
+          const packed = await packBackup(data);
+          const text = JSON.stringify(packed);
+          // Read the file back before download. A file this page just made should match its checksum.
+          const checked = await readBackup(text);
+          if (!checked.checksumOk || checked.checksum !== packed.checksum.value) {
+            throw backupError('The backup could not be checked. Nothing was downloaded.');
+          }
+          const day = new Date().toISOString().slice(0, 10);
+          const link = document.createElement('a');
+          link.href = URL.createObjectURL(new Blob([text], { type: 'application/octet-stream' }));
+          link.download = 'worksheets-backup-' + day + '.nlr';
+          link.click();
+          setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+          const short = packed.checksum.value.slice(0, 8);
+          if (status) status.textContent = 'Backup checked. Checksum starts with ' + short + '.';
+          announce('Backup checked and downloaded');
+        } catch (err) {
+          const message = err && err.backup ? err.message : 'The backup could not be made.';
+          if (status) status.textContent = message;
+          alert(message);
+        }
+      });
+      // Restoring adds worksheet copies and keeps every part of the file that can still be read.
+      document.getElementById('restoreIn').addEventListener('change', async e => {
+        const status = document.getElementById('backupStatus');
+        const file = e.target.files[0];
+        e.target.value = '';
+        if (!file) return;
+        let before = null;
+        try {
+          if (file.size > BACKUP_MAX_BYTES) throw backupError('That backup file is too large to open.');
+          const checked = await readBackup(await file.text());
+          const data = checked.data;
+          const { found, skipped } = worksheetsFromBackup(data);
+          const pdfEntries = [];
+          let skippedPdf = 0;
+          if (data.pdf && typeof data.pdf === 'object' && !Array.isArray(data.pdf)) {
+            Object.entries(data.pdf).forEach(([key, boxes]) => {
+              if (!key.startsWith(KEY + '-pdf:')) return;
+              const kept = readablePdfBoxes(boxes);
+              if (!kept) { skippedPdf++; return; }
+              skippedPdf += boxes.length - kept.length;
+              // Keep local PDF answers when this file has none left that can be read
+              if (kept.length) pdfEntries.push([key, kept]);
+            });
+          } else if (data.pdf != null) skippedPdf++;
+
+          // Keep shortcut names that are still text. Unreadable ones stay as they are saved here.
+          let keys = null;
+          let skippedKeys = 0;
+          if (data.keys && typeof data.keys === 'object' && !Array.isArray(data.keys)) {
+            keys = {};
+            Object.entries(data.keys).forEach(([name, value]) => {
+              if (typeof value === 'string') keys[name] = value;
+              else skippedKeys++;
+            });
+          } else if (data.keys != null) skippedKeys++;
+
+          const prefs = {};
+          let skippedPrefs = 0;
+          if (data.prefs && typeof data.prefs === 'object' && !Array.isArray(data.prefs)) {
+            ['nameIn', 'classIn', 'theme', 'prof'].forEach(id => {
+              if (data.prefs[id] == null) return;
+              if (typeof data.prefs[id] === 'string') prefs[id] = data.prefs[id];
+              else skippedPrefs++;
+            });
+          } else if (data.prefs != null) skippedPrefs++;
+
+          const keptSomething = found.length || pdfEntries.length || (keys && Object.keys(keys).length) || Object.keys(prefs).length;
+          if (!keptSomething) throw backupError('Nothing in that backup could be read.');
+
+          const note = checked.checksumOk ? 'Checksum matched. ' : checked.notes.join(' ') + ' ';
+          const skips = [];
+          if (skipped.sheets) skips.push(skipped.sheets + ' worksheet(s)');
+          if (skipped.graphs) skips.push(skipped.graphs + ' graph(s)');
+          if (skipped.lines) skips.push(skipped.lines + ' line(s)');
+          if (skippedPdf) skips.push(skippedPdf + ' PDF answer(s)');
+          if (skippedKeys) skips.push(skippedKeys + ' shortcut(s)');
+          if (skippedPrefs) skips.push(skippedPrefs + ' setting(s)');
+          const skipNote = skips.length ? ' These could not be read and will be skipped: ' + skips.join(', ') + '.' : '';
+          const replaceNote = (keys && Object.keys(keys).length) || Object.keys(prefs).length
+            ? ' Shortcuts and settings that can be read will replace the ones saved here.'
+            : '';
+          if (!confirm(note + 'Restore ' + found.length + ' worksheet(s)?' + skipNote
+              + ' Current worksheets stay.' + replaceNote)) {
+            if (status) status.textContent = 'Restore cancelled. Nothing was changed.';
+            return;
+          }
+
+          const touch = [STORE, STORE + '-previous', KEY + '-saved-at', KEY + '-keys',
+            KEY + '-nameIn', KEY + '-classIn', KEY + '-theme', KEY + '-prof',
+            ...pdfEntries.map(([key]) => key)];
+          before = snapshotStorage(touch);
           found.forEach(d => addSheet(d.title + ' (restored)', d));
           persist();
-          // PDF answers go back under the same keys. The PDF file itself is not restored.
-          if (data.pdf && typeof data.pdf === 'object') {
-            Object.entries(data.pdf).forEach(([key, boxes]) => {
-              if (key.startsWith(KEY + '-pdf:') && Array.isArray(boxes)) {
-                try { localStorage.setItem(key, JSON.stringify(boxes)); } catch (err) {}
-              }
-            });
-            if (window.pdfApi?.isOpen()) window.pdfApi.reload();
-          }
-          if (data.keys && typeof data.keys === 'object') {
-            try { localStorage.setItem(KEY + '-keys', JSON.stringify(data.keys)); } catch (err) {}
+          if (localStorage.getItem(STORE) !== JSON.stringify(db)) throw backupError('The restored worksheets could not be saved.');
+
+          pdfEntries.forEach(([key, boxes]) => localStorage.setItem(key, JSON.stringify(boxes)));
+          if (window.pdfApi?.isOpen()) window.pdfApi.reload();
+          if (keys && Object.keys(keys).length) {
+            // Keep shortcuts already saved here, and replace only the names this file could read
+            let currentKeys = {};
+            try { currentKeys = JSON.parse(localStorage.getItem(KEY + '-keys')) || {}; } catch (err) {}
+            localStorage.setItem(KEY + '-keys', JSON.stringify({ ...currentKeys, ...keys }));
             window.reloadShortcuts?.();
           }
-          if (data.prefs && typeof data.prefs === 'object') {
-            const prefs = data.prefs;
-            if (prefs.nameIn != null) {
-              document.getElementById('nameIn').value = prefs.nameIn;
-              try { localStorage.setItem(KEY + '-nameIn', prefs.nameIn); } catch (err) {}
-            }
-            if (prefs.classIn != null) {
-              document.getElementById('classIn').value = prefs.classIn;
-              try { localStorage.setItem(KEY + '-classIn', prefs.classIn); } catch (err) {}
-            }
-            if (prefs.prof != null) {
-              document.getElementById('emailTo').value = prefs.prof;
-              try { localStorage.setItem(KEY + '-prof', prefs.prof); } catch (err) {}
-            }
-            if (prefs.theme && THEMES[prefs.theme]) {
-              useTheme(prefs.theme);
-              setColor('page', THEMES[prefs.theme][0]);
-              setColor('paper', THEMES[prefs.theme][1]);
-              try { localStorage.setItem(KEY + '-theme', prefs.theme); } catch (err) {}
-            }
+          if (prefs.nameIn != null) {
+            document.getElementById('nameIn').value = prefs.nameIn;
+            localStorage.setItem(KEY + '-nameIn', prefs.nameIn);
+          }
+          if (prefs.classIn != null) {
+            document.getElementById('classIn').value = prefs.classIn;
+            localStorage.setItem(KEY + '-classIn', prefs.classIn);
+          }
+          if (prefs.prof != null) {
+            document.getElementById('emailTo').value = prefs.prof;
+            localStorage.setItem(KEY + '-prof', prefs.prof);
+          }
+          if (prefs.theme && THEMES[prefs.theme]) {
+            useTheme(prefs.theme);
+            setColor('page', THEMES[prefs.theme][0]);
+            setColor('paper', THEMES[prefs.theme][1]);
+            localStorage.setItem(KEY + '-theme', prefs.theme);
           }
           listSheets();
-          alert('Restored ' + found.length + ' worksheet(s). Pick one from the list. The PDF file itself is not in the backup; open the same PDF again to see restored answers.');
-        } catch (err) { alert('That file is not a worksheet backup'); }
-        e.target.value = '';
+          const done = note + 'Restored ' + found.length + ' worksheet(s).' + skipNote
+            + ' Pick one from the list. The PDF file itself is not in the backup; open the same PDF again to see restored answers.';
+          if (status) status.textContent = done;
+          alert(done);
+        } catch (err) {
+          if (before) {
+            try { putBackStorage(before); } catch (roll) {}
+            try {
+              const saved = JSON.parse(localStorage.getItem(STORE));
+              if (sheetsAreValid(saved)) {
+                db = saved;
+                if (!db.list[db.current]) db.current = Object.keys(db.list)[0];
+                open(db.current);
+                listSheets();
+              }
+            } catch (roll) {}
+            window.reloadShortcuts?.();
+          }
+          const message = err && err.backup ? err.message : 'That backup file could not be read.';
+          if (status) status.textContent = message;
+          alert(message);
+        }
       });
 
   // Phone More list: Print / PDF and Email stay reachable without a long sideways swipe

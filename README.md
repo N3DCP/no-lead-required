@@ -34,7 +34,7 @@ After that first online open, the installed desktop app works without internet, 
 - **PDF:** choose Open PDF, click where you want to answer, then Print / PDF. Undo and Redo cover PDF answers.
 - **Email:** enter the professor's address and choose Email PDF. On Chrome, Edge, and Safari, your email app opens with the PDF attached. The address is copied so you can paste it. Other browsers save the PDF and open a draft.
 - **Appearance:** theme, background color, and worksheet color.
-- **Backups:** Worksheets, then Download backup file. The PDF file itself is not in the backup.
+- **Backups:** Worksheets, then Download backup file. The file includes a checksum. If a backup is damaged, restore keeps every worksheet, PDF answer, shortcut, and setting that can still be read, and says what was skipped. Worksheets already saved stay. Older backups without a checksum can still be restored. If a saved worksheet cannot be read, the previous good copy opens when there is one. The PDF file itself is not in the backup.
 
 ## Running it
 Keep the worksheet files and the `vendor` folder together.
@@ -48,11 +48,12 @@ A downloaded copy can also be opened by double-clicking `index.html`. Keep the `
 To host it, turn on GitHub Pages in the repository settings.
 
 ## Your data
-Work is saved only in your browser. Clearing browser data erases it, so download backups.
+Work is saved only in your browser. Each save is read back to confirm it stuck, and the last good copy is kept. Clearing browser data erases it, so download backups.
 
 ## Files
 - `index.html`: page structure
 - `styles.css`: colors and layout
+- `backup.js`: checksums and checks for backup files, including keeping readable parts of a damaged file
 - `script.js`: lines, keyboard, graphs, saving
 - `pdf-worksheet.js`: typing on PDFs
 - `shortcuts.js`: custom key bindings
