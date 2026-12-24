@@ -5,9 +5,7 @@ Created by Lucas Moeller with the assistance of generative AI.
 
 **Try it:** https://n3dcp.github.io/no-lead-required/
 
-<!-- Add screenshot.png to the repository, then remove this comment line and the closing one.
-![A sample worksheet with typed math and a graph](screenshot.png)
--->
+![A worksheet with a typed equation and the Algebra math keyboard open](docs/screenshots/worksheet-keyboard.png)
 
 ## Features
 - Math typing with a custom Algebra and Calculus keyboard
@@ -20,6 +18,12 @@ Created by Lucas Moeller with the assistance of generative AI.
 - Print to PDF, then email the work from your own email app
 - Your own keyboard shortcuts (works with Stream Deck hotkeys)
 - Screen reader names, keyboard access to the math keyboard, and phone layouts, including a More list for Print and Email
+
+![The Worksheets dialog for opening, naming, and backing up saved worksheets](docs/screenshots/worksheets-dialog.png)
+
+![A PDF worksheet with a typed answer, and Worksheets still on the toolbar](docs/screenshots/pdf-worksheet.png)
+
+![Phone layout with New line, Undo, Redo, and More](docs/screenshots/phone-worksheet.png)
 
 ## Install as an app
 Open the live site in Chrome or Edge and choose Install (the icon in the address bar or in the menu).
