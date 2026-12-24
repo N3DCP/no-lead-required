@@ -29,7 +29,7 @@ After that first online open, the installed desktop app works without internet, 
 - **New line:** press Enter.
 - **Symbols:** open Symbols, or press F2 on a math line, then use the arrow keys and Enter.
 - **Math keyboard:** open Math keyboard. While it is open, Tab from a math line moves to the keys. Use the arrow keys and Enter to insert a symbol. Shift+Tab returns to the line. Escape closes the keyboard. On a phone held sideways, the keyboard leaves the current line and the bar above it on screen. Extra key rows scroll, and the keys stay large.
-- **Screen reader:** each math line is named, such as "Math line 1 of 2", and includes the spoken math. Text announces whether the line is in text mode or math mode. Status messages speak new lines, Undo, graphs, PDF opening, and email errors. Tab reaches a graph's Remove button.
+- **Screen reader:** each math line is named, such as "Math line 1 of 2", and includes the spoken math. Text announces whether the line is in text mode or math mode. Enter speaks the new line. Tab reaches New line and a graph's Remove button. Opening the math keyboard is announced.
 - **Graph:** put each equation on its own line in the Graph window. The current line is offered when Graph opens. Fractions such as `y = (1/2)x` work. Add another graph any time.
 - **PDF:** choose Open PDF, click where you want to answer, then Print / PDF. Undo and Redo cover PDF answers.
 - **Email:** enter the professor's address and choose Email PDF. On Chrome, Edge, and Safari, your email app opens with the PDF attached. The address is copied so you can paste it. Other browsers save the PDF and open a draft.
