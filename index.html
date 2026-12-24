@@ -91,7 +91,12 @@
       <label>Restore from backup <input type="file" id="restoreIn" accept=".nlr,.json"></label>
       <p class="hint" id="saveStatus" role="status" aria-live="polite"></p>
       <p class="hint" id="backupStatus" role="status" aria-live="assertive"></p>
-      <p class="hint">A backup includes worksheets, PDF answers, shortcuts, name, class, theme and professor email. New backups carry a checksum. If a file is damaged, restore keeps every part that can still be read and says what was skipped. The PDF file itself is not in the backup. After restoring, open the same PDF again to see those answers.</p>
+      <!-- Saved PDFs stay in this browser, so they can be opened again without the file picker -->
+      <div id="savedPdfs" hidden>
+        <p class="hint" id="savedPdfsTitle">Saved PDF worksheets</p>
+        <div id="savedPdfButtons" role="group" aria-labelledby="savedPdfsTitle"></div>
+      </div>
+      <p class="hint">A backup includes worksheets, PDF files and their answers, shortcuts, name, class, theme and professor email. New backups carry a checksum. If a file is damaged, restore keeps every part that can still be read and says what was skipped. Restore puts the PDF files back and opens them with those answers.</p>
       <button class="tool">Close</button>
     </form>
   </dialog>
@@ -169,7 +174,9 @@
   </div>
 
   <!-- backup.js first: script.js uses sheetsAreValid, packBackup, and readBackup as globals -->
+  <!-- pdf-store.js holds PDF bytes in IndexedDB. Answers stay in localStorage. -->
   <script src="backup.js"></script>
+  <script src="pdf-store.js"></script>
   <script src="script.js"></script>
   <script src="pdf-worksheet.js"></script>
   <script src="shortcuts.js"></script>

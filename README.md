@@ -31,10 +31,10 @@ After that first online open, the installed desktop app works without internet, 
 - **Math keyboard:** on a tablet or desktop, the math keyboard starts open. On a phone, including a phone held sideways, it stays closed until you open Math keyboard. The same button closes it. While it is open, Tab from a math line moves to the keys. Use the arrow keys and Enter to insert a symbol. Shift+Tab returns to the line. Escape closes the keyboard. On a phone held sideways, the keyboard leaves the current line and the bar above it on screen. Extra key rows scroll, and the keys stay large.
 - **Screen reader:** each math line is named, such as "Math line 1 of 2", and includes the spoken math. Text announces whether the line is in text mode or math mode. Enter speaks the new line. Tab reaches New line and a graph's Remove button. Opening or closing the math keyboard is announced.
 - **Graph:** put each equation on its own line in the Graph window. The current line is offered when Graph opens. Fractions such as `y = (1/2)x` work. Add another graph any time.
-- **PDF:** choose Open PDF, click where you want to answer, then Print / PDF. Undo and Redo cover PDF answers.
+- **PDF:** choose Open PDF, click where you want to answer, then Print / PDF. Undo and Redo cover PDF answers. The browser keeps that PDF, so it can be opened again from Worksheets without choosing the file.
 - **Email:** enter the professor's address and choose Email PDF. On Chrome, Edge, and Safari, your email app opens with the PDF attached. The address is copied so you can paste it. Other browsers save the PDF and open a draft.
 - **Appearance:** theme, background color, and worksheet color.
-- **Backups:** Worksheets, then Download backup file. The file includes a checksum. If a backup is damaged, restore keeps every worksheet, PDF answer, shortcut, and setting that can still be read, and says what was skipped. Worksheets already saved stay. If a saved worksheet cannot be read, the previous good copy opens when there is one. The PDF file itself is not in the backup.
+- **Backups:** Worksheets, then Download backup file. The file includes a checksum, the PDF files that were opened, and their answers. If a backup is damaged, restore keeps every worksheet, PDF file, PDF answer, shortcut, and setting that can still be read, and says what was skipped. Worksheets already saved stay. Restore puts those PDFs back and opens them with the saved answers. An older backup that has answers but no PDF file still restores the worksheets and answers; open the same PDF to see those answers. If a saved worksheet cannot be read, the previous good copy opens when there is one.
 
 ## Running it
 Keep the worksheet files and the `vendor` folder together.
@@ -48,12 +48,13 @@ A downloaded copy can also be opened by double-clicking `index.html`. Keep the `
 To host it, turn on GitHub Pages in the repository settings.
 
 ## Your data
-Work is saved only in your browser. Each save is read back to confirm it stuck, and the last good copy is kept. Clearing browser data erases it, so download backups.
+Work is saved only in your browser. Worksheet text stays in the browser's small saved storage. PDF files are stored separately because they are larger. Each save is read back to confirm it stuck, and the last good copy is kept. Clearing browser data erases it, so download backups. Backups include the PDF files and their answers.
 
 ## Files
 - `index.html`: page structure
 - `styles.css`: colors and layout
 - `backup.js`: checksums and checks for backup files, including keeping readable parts of a damaged file
+- `pdf-store.js`: PDF files saved in the browser
 - `script.js`: lines, keyboard, graphs, saving
 - `pdf-worksheet.js`: typing on PDFs
 - `shortcuts.js`: custom key bindings
@@ -62,7 +63,6 @@ Work is saved only in your browser. Each save is read back to confirm it stuck, 
 - `vendor/`: MathLive, PDF.js, and the page drawing used for email PDFs
 
 ## Known limits
-- The PDF file itself is not stored in the browser or in backup files. Reopen the same PDF to see saved answers.
 - Opening the page by double-clicking `index.html` does not use the browser's saved offline copy. Keep the `vendor` folder beside the page.
 - A plain email link cannot carry a file. Chrome, Edge, and Safari can hand the PDF to your email app. Browsers that cannot do that save the PDF, and you attach it to the draft.
 

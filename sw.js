@@ -4,13 +4,14 @@
 // Works over https (such as GitHub Pages) or a local server.
 // A double-clicked file cannot use this service worker. That copy reads vendor/ directly.
 // Change this name when the saved files change, so browsers drop the previous offline copy.
-const CACHE = 'no-lead-v11';
+const CACHE = 'no-lead-v12';
 const FILES = [
   './',
   'index.html',
   'styles.css',
   // backup.js and email.js are app files. html2canvas is needed only when Email is used.
   'backup.js',
+  'pdf-store.js',
   'script.js',
   'pdf-worksheet.js',
   'shortcuts.js',

@@ -4,8 +4,9 @@ document.title = SITE_NAME;
 
 // HOW THIS SCRIPT WORKS
 // Each line of work is its own <math-field> element (from MathLive) inside #sheet.
-// Graphs are drawn as figures between those lines. Everything is saved in the
-// browser with localStorage; nothing is sent to a server.
+// Graphs are drawn as figures between those lines. Worksheet text is saved in
+// localStorage. PDF files are larger, so they are saved in IndexedDB.
+// Nothing is sent to a server.
 // Order: helpers, colors, graphing, lines, then page setup, the math keyboard,
 // saved worksheets, PDF undo, and backup salvage. Bottom-bar buttons sit with
 // that page setup.
@@ -1273,7 +1274,10 @@ customElements.whenDefined('math-field').then(() => {
         return id;
       }
       document.getElementById('sheetsBtn').addEventListener('click', () => {
-        flush(); listSheets(); showSaveStatus(); document.getElementById('sheetBox').showModal();
+        flush(); listSheets(); showSaveStatus();
+        // Saved PDFs are listed so one can be opened again without the file picker
+        window.pdfApi?.refreshSavedPdfs?.();
+        document.getElementById('sheetBox').showModal();
       });
       pick.addEventListener('change', () => { flush(); open(pick.value); listSheets(); });
       title.addEventListener('input', () => {
@@ -1350,7 +1354,22 @@ customElements.whenDefined('math-field').then(() => {
         });
       }
 
-      // Download worksheets, PDF answers, shortcuts, and a few personal settings
+      // Collect the PDF files this browser has stored, as text a backup can hold
+      async function readPdfFilesForBackup() {
+        const pdfFiles = {};
+        if (!window.pdfFiles) return pdfFiles;
+        const rows = await window.pdfFiles.list();
+        rows.forEach(rec => {
+          if (!rec || !rec.hash || !rec.bytes) return;
+          pdfFiles[rec.hash] = {
+            name: rec.name || 'worksheet.pdf',
+            bytes: bytesToBase64(rec.bytes)
+          };
+        });
+        return pdfFiles;
+      }
+
+      // Download worksheets, PDF files and answers, shortcuts, and a few personal settings
       document.getElementById('backupBtn').addEventListener('click', async () => {
         const status = document.getElementById('backupStatus');
         try {
@@ -1362,13 +1381,17 @@ customElements.whenDefined('math-field').then(() => {
           ['nameIn', 'classIn', 'theme', 'prof'].forEach(id => {
             try { prefs[id] = localStorage.getItem(KEY + '-' + id) || ''; } catch (e) {}
           });
+          let pdfOpen = '';
+          try { pdfOpen = localStorage.getItem(KEY + '-pdf-open') || window.pdfApi?.currentHash?.() || ''; } catch (e) {}
           const data = {
             savedAt: new Date().toISOString(),
             current: db.current,
             list: db.list,
             keys,
             prefs,
-            pdf: readPdfStore()
+            pdf: readPdfStore(),
+            pdfFiles: await readPdfFilesForBackup(),
+            pdfOpen
           };
           const packed = await packBackup(data);
           const text = JSON.stringify(packed);
@@ -1399,6 +1422,7 @@ customElements.whenDefined('math-field').then(() => {
         e.target.value = '';
         if (!file) return;
         let before = null;
+        let pdfBefore = null;
         try {
           if (file.size > BACKUP_MAX_BYTES) throw backupError('That backup file is too large to open.');
           const checked = await readBackup(await file.text());
@@ -1416,6 +1440,22 @@ customElements.whenDefined('math-field').then(() => {
               if (kept.length) pdfEntries.push([key, kept]);
             });
           } else if (data.pdf != null) skippedPdf++;
+
+          // PDF files are kept one by one. A damaged file is skipped even if another file is intact.
+          const pdfFileRead = readablePdfFiles(data.pdfFiles);
+          const restoredFiles = [];
+          for (const item of pdfFileRead.kept) {
+            const actual = await sha256Bytes(item.bytes);
+            restoredFiles.push({ hash: actual, backupHash: item.hash, name: item.name, bytes: item.bytes });
+            // If the stored name of the file drifted, keep the answers on the hash of the bytes
+            if (item.hash !== actual) {
+              const from = KEY + '-pdf:' + item.hash;
+              const to = KEY + '-pdf:' + actual;
+              const existing = pdfEntries.find(([key]) => key === from);
+              if (existing && !pdfEntries.some(([key]) => key === to)) pdfEntries.push([to, existing[1]]);
+            }
+          }
+          const skippedPdfFiles = pdfFileRead.skipped;
 
           // Keep shortcut names that are still text. Unreadable ones stay as they are saved here.
           let keys = null;
@@ -1438,7 +1478,7 @@ customElements.whenDefined('math-field').then(() => {
             });
           } else if (data.prefs != null) skippedPrefs++;
 
-          const keptSomething = found.length || pdfEntries.length || (keys && Object.keys(keys).length) || Object.keys(prefs).length;
+          const keptSomething = found.length || pdfEntries.length || restoredFiles.length || (keys && Object.keys(keys).length) || Object.keys(prefs).length;
           if (!keptSomething) throw backupError('Nothing in that backup could be read.');
 
           const note = checked.checksumOk ? 'Checksum matched. ' : (checked.notes.length ? checked.notes.join(' ') + ' ' : '');
@@ -1447,6 +1487,7 @@ customElements.whenDefined('math-field').then(() => {
           if (skipped.graphs) skips.push(skipped.graphs + ' graph(s)');
           if (skipped.lines) skips.push(skipped.lines + ' line(s)');
           if (skippedPdf) skips.push(skippedPdf + ' PDF answer(s)');
+          if (skippedPdfFiles) skips.push(skippedPdfFiles + ' PDF file(s)');
           if (skippedKeys) skips.push(skippedKeys + ' shortcut(s)');
           if (skippedPrefs) skips.push(skippedPrefs + ' setting(s)');
           const skipNote = skips.length ? ' These could not be read and will be skipped: ' + skips.join(', ') + '.' : '';
@@ -1461,13 +1502,21 @@ customElements.whenDefined('math-field').then(() => {
 
           const touch = [STORE, STORE + '-previous', KEY + '-saved-at', KEY + '-keys',
             KEY + '-nameIn', KEY + '-classIn', KEY + '-theme', KEY + '-prof',
+            KEY + '-pdf-open',
             ...pdfEntries.map(([key]) => key)];
           before = snapshotStorage(touch);
+          pdfBefore = [];
           found.forEach(d => addSheet(d.title + ' (restored)', d));
           persist();
           if (localStorage.getItem(STORE) !== JSON.stringify(db)) throw backupError('The restored worksheets could not be saved.');
 
           pdfEntries.forEach(([key, boxes]) => localStorage.setItem(key, JSON.stringify(boxes)));
+          if (window.pdfFiles) {
+            for (const item of restoredFiles) {
+              pdfBefore.push({ hash: item.hash, prev: await window.pdfFiles.read(item.hash) });
+              await window.pdfFiles.save(item.hash, item.name, item.bytes);
+            }
+          }
           if (window.pdfApi?.isOpen()) window.pdfApi.reload();
           if (keys && Object.keys(keys).length) {
             // Keep shortcuts already saved here, and replace only the names this file could read
@@ -1495,13 +1544,38 @@ customElements.whenDefined('math-field').then(() => {
             localStorage.setItem(KEY + '-theme', prefs.theme);
           }
           listSheets();
+          window.pdfApi?.refreshSavedPdfs?.();
+          let pdfNote = '';
+          if (restoredFiles.length) {
+            const prefer = typeof data.pdfOpen === 'string' ? data.pdfOpen : '';
+            const openItem = restoredFiles.find(item => item.hash === prefer || item.backupHash === prefer) || restoredFiles[0];
+            document.getElementById('sheetBox')?.close();
+            try {
+              await window.pdfApi.openStored(openItem.hash);
+              pdfNote = ' The PDF file and its answers were restored and opened.';
+              if (restoredFiles.length > 1) pdfNote += ' Other restored PDFs are listed in Worksheets.';
+            } catch (openErr) {
+              pdfNote = ' The PDF file was restored. Open it from Worksheets to see the answers.';
+            }
+          } else if (pdfEntries.length) {
+            pdfNote = ' This backup has PDF answers and no PDF file. Open the same PDF to see those answers.';
+          }
           const done = note + 'Restored ' + found.length + ' worksheet(s).' + skipNote
-            + ' Pick one from the list. The PDF file itself is not in the backup; open the same PDF again to see restored answers.';
+            + ' Pick one from the list.' + pdfNote;
           if (status) status.textContent = done;
+          announce(done);
           alert(done);
         } catch (err) {
           if (before) {
             try { putBackStorage(before); } catch (roll) {}
+            try {
+              if (window.pdfFiles && pdfBefore) {
+                for (const item of pdfBefore) {
+                  if (item.prev) await window.pdfFiles.save(item.hash, item.prev.name, item.prev.bytes);
+                  else await window.pdfFiles.remove(item.hash);
+                }
+              }
+            } catch (roll) {}
             try {
               const saved = JSON.parse(localStorage.getItem(STORE));
               if (sheetsAreValid(saved)) {
