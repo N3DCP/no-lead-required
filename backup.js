@@ -4,8 +4,7 @@
 // matches what was downloaded. A damaged file is still opened, and restore
 // keeps every part that can still be read, including a PDF file that is intact.
 // The same SHA-256 also names saved PDF answers from the file bytes.
-// Backups include those PDF files as well as the answers. Older backups have
-// answers and no PDF files; restore still keeps the worksheets and answers.
+// Backups include those PDF files as well as the answers.
 
 const BACKUP_FORMAT = 'no-lead-required-backup';
 const BACKUP_VERSION = 2;
@@ -179,6 +178,11 @@ function backupDataFrom(parsed) {
   return null;
 }
 
+// Current backups always write pdfFiles, even as an empty object when no PDF was stored.
+function hasPdfFilesField(data) {
+  return !!(data && Object.prototype.hasOwnProperty.call(data, 'pdfFiles'));
+}
+
 // Read a backup file. A bad checksum or a cut-off file is reported, and readable data is still returned.
 async function readBackup(text) {
   if (typeof text !== 'string' || !text.trim()) throw backupError('That backup file is empty.');
@@ -193,6 +197,11 @@ async function readBackup(text) {
   if (parsedResult.repaired) notes.push('The file was incomplete, so the part that could still be read was kept.');
   if (parsed.format === BACKUP_FORMAT && parsed.version !== BACKUP_VERSION) {
     notes.push('This backup was made by a different version. Readable parts were kept.');
+  }
+  // A complete file without pdfFiles is not the current format, so it is not restored.
+  // A cut-off file may lose pdfFiles; salvage still keeps the readable parts.
+  if (!hasPdfFilesField(data) && !parsedResult.repaired) {
+    throw backupError('That backup file could not be read.');
   }
 
   const expected = parsed.checksum && typeof parsed.checksum.value === 'string'
@@ -246,9 +255,8 @@ function readablePdfFiles(pdfFiles) {
       const name = entry && typeof entry === 'object' && typeof entry.name === 'string' && entry.name
         ? entry.name
         : 'worksheet.pdf';
-      const encoded = typeof entry === 'string'
-        ? entry
-        : (entry && typeof entry === 'object' && typeof entry.bytes === 'string' ? entry.bytes : '');
+      // Current backups store each PDF as { name, bytes }. A bare string is not kept.
+      const encoded = entry && typeof entry === 'object' && typeof entry.bytes === 'string' ? entry.bytes : '';
       if (!encoded) { skipped++; return; }
       const bytes = base64ToBytes(encoded);
       if (!looksLikePdf(bytes)) { skipped++; return; }
