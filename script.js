@@ -498,10 +498,17 @@ function addLongDivStep(field) {
 
 // --- Page setup: runs once MathLive has loaded ---
 customElements.whenDefined('math-field').then(() => {
-  // jsDelivr serves the library as mathlive.min.js, so MathLive would otherwise
-  // request fonts from mathlive.min.js/fonts/. Point it at the real folder
-  // before any math line is created. The MathLive version stays pinned.
-  MathfieldElement.fontsDirectory = 'https://cdn.jsdelivr.net/npm/mathlive@0.105.3/fonts/';
+  // MathLive resolves a relative folder against mathlive.min.js, which already
+  // lives in vendor/mathlive/. Use the full folder address so fonts and key
+  // sounds load from vendor/mathlive/, including on GitHub Pages.
+  const pageUrl = new URL(location.href);
+  if (!pageUrl.pathname.endsWith('/')) {
+    pageUrl.pathname = /\.[a-z0-9]+$/i.test(pageUrl.pathname)
+      ? pageUrl.pathname.replace(/[^/]+$/, '')
+      : pageUrl.pathname + '/';
+  }
+  MathfieldElement.fontsDirectory = new URL('vendor/mathlive/fonts/', pageUrl).href;
+  MathfieldElement.soundsDirectory = new URL('vendor/mathlive/sounds/', pageUrl).href;
 
   let saved = [];
   try { saved = JSON.parse(localStorage.getItem(KEY)) || []; } catch (e) {}
