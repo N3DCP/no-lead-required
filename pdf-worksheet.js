@@ -97,6 +97,14 @@
     f.value = value;
     place(f, x, y);
     f.setAttribute('aria-label', 'Answer on page ' + page.dataset.page + '. Alt plus arrow keys moves it.');
+    // Same page colors as a typed line. The menu's own Background option only highlights math.
+    if (typeof colorMenu === 'function') {
+      f.menuItems = [
+        ...f.menuItems.filter(item => item.id !== 'background-color'),
+        colorMenu('page-color', 'Background color', 'page'),
+        colorMenu('sheet-color', 'Worksheet color', 'paper')
+      ];
+    }
     // Naming lives in script.js. The guard keeps a PDF box from failing if that name is missing.
     if (typeof nameMathField === 'function') nameMathField(f);
     f.addEventListener('focusin', () => {
@@ -119,6 +127,12 @@
       const move = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
       if (e.altKey && move) {
         place(f, Number(f.dataset.x) + move[0], Number(f.dataset.y) + move[1]);
+      } else if (e.key === 'Enter' && f.mode !== 'latex') {
+        // Enter adds another answer, the same way it adds a line on a typed worksheet
+        addAnswer(f);
+        e.preventDefault();
+        e.stopPropagation();
+        return;
       } else if (e.key === 'Backspace' && f.value === '') {
         f.remove();
         announce('Answer box removed');
@@ -127,7 +141,42 @@
       e.stopPropagation();
       saveBoxes();
     }, { capture: true });
+    // Arrow keys move between answers on this PDF, the same way they move between typed lines
+    f.addEventListener('move-out', e => {
+      const boxes = [...holder.querySelectorAll('math-field')];
+      const d = e.detail.direction;
+      const back = d === 'upward' || d === 'backward';
+      const target = boxes[boxes.indexOf(f) + (back ? -1 : 1)];
+      if (target) { e.preventDefault(); go(target, back); }
+    });
+    f.addEventListener('input', () => {
+      if (typeof nameMathField === 'function') nameMathField(f);
+    });
     return f;
+  }
+
+  // Add an answer on the page on screen. New line and Enter use this while a PDF is open.
+  function addAnswer(after) {
+    const page = (after && after.parentNode && after.parentNode.classList?.contains('page'))
+      ? after.parentNode
+      : visiblePage();
+    if (!page) return null;
+    const x = after ? Number(after.dataset.x) : 40;
+    const y = after ? Number(after.dataset.y) + 6 : -page.getBoundingClientRect().top / page.clientHeight * 100 + 10;
+    const box = addBox(page, x, y);
+    go(box);
+    saveBoxes();
+    announce('Answer box added');
+    box.scrollIntoView({ block: 'nearest' });
+    return box;
+  }
+
+  // Clear this PDF's answers and graphs. The typed worksheet underneath stays as it is.
+  function clearPdf() {
+    holder.querySelectorAll('math-field, figure.pdf-graph').forEach(el => el.remove());
+    active = null;
+    saveBoxes();
+    announce('PDF answers and graphs cleared');
   }
 
   // Draw one graph on a PDF page. Drag it, or use Alt and the arrow keys, to move it.
@@ -369,6 +418,8 @@
     if (!document.body.classList.contains('pdf-open')) sheetTitle = document.title;
     document.title = file.name.replace(/\.pdf$/i, '') + ' - ' + SITE_NAME;
     document.body.classList.add('pdf-open');
+    const heading = document.getElementById('docTitle');
+    if (heading) heading.value = file.name.replace(/\.pdf$/i, '') || 'PDF worksheet';
     active = null;
     // Reopening the same file finds this hash. The bytes themselves are kept in IndexedDB.
     storeKey = answerKey;
@@ -402,11 +453,7 @@
   });
 
   // For keyboard users: add a box near the top of the page on screen
-  document.getElementById('addBoxBtn').addEventListener('click', () => {
-    const page = [...holder.children].find(p => p.getBoundingClientRect().bottom > 120) || holder.lastElementChild;
-    go(addBox(page, 40, -page.getBoundingClientRect().top / page.clientHeight * 100 + 10));
-    saveBoxes();
-  });
+  document.getElementById('addBoxBtn').addEventListener('click', () => { addAnswer(); });
 
   // Save the answers and graphs, then return to the typed worksheet. Switching worksheets uses this too.
   function closePdf() {
@@ -435,6 +482,8 @@
     save: saveBoxes,
     apply: applyBoxes,
     addGraph,
+    addAnswer,
+    clear: clearPdf,
     openStored,
     close: closePdf,
     refreshSavedPdfs,

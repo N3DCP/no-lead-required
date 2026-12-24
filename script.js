@@ -74,6 +74,13 @@ function nameMathField(field) {
     // Include the spoken math so a blank fraction is not read as LaTeX source
     const spoken = spokenMath(field);
     if (spoken) label += ', ' + spoken;
+  } else if (field.closest?.('#pdfPages')) {
+    // Keep the page and move hint, and add the same text/math and spoken math as a typed line
+    const page = field.parentNode?.dataset?.page || '';
+    label = 'Answer on page ' + page + '. Alt plus arrow keys moves it.';
+    if (field.mode === 'text') label += ', text';
+    const spoken = spokenMath(field);
+    if (spoken) label += ', ' + spoken;
   }
   if (!label) return;
   field.setAttribute('aria-label', label);
@@ -542,8 +549,13 @@ function addLine(after, value = '') {
   return f;
 }
 
-// Add a line under the current one and move to it
+// Add a line under the current one and move to it.
+// While a PDF is open, the same button adds an answer box on the open PDF.
 function newLine() {
+  if (document.body.classList.contains('pdf-open')) {
+    window.pdfApi?.addAnswer?.();
+    return;
+  }
   go(addLine(active && active.parentNode === sheet ? active : lastLine()));
   refreshLineLabels();
   announce('New line ' + (lines().indexOf(active) + 1));
@@ -846,6 +858,12 @@ customElements.whenDefined('math-field').then(() => {
     btn.setAttribute('aria-label', text ? 'Switch to math' : 'Switch to text');
   }
   document.getElementById('textBtn').addEventListener('click', () => {
+    // A PDF can open with no answer focused. Use the last answer, or add one, so Text still works.
+    if (document.body.classList.contains('pdf-open') && !(active && active.isConnected && active.closest?.('#pdfPages'))) {
+      const box = document.querySelector('#pdfPages math-field');
+      if (box) go(box);
+      else window.pdfApi?.addAnswer?.();
+    }
     if (!active) return;
     active.focus();
     active.executeCommand(['switchMode', active.mode === 'text' ? 'math' : 'text']);
@@ -983,7 +1001,10 @@ customElements.whenDefined('math-field').then(() => {
   }
   function pressKeyboardItem(el) {
     const kb = window.mathVirtualKeyboard;
-    const field = active && active.tagName === 'MATH-FIELD' ? active : lastLine();
+    // While a PDF is open, type into the PDF answer. Never fall back to the hidden typed line.
+    const field = document.body.classList.contains('pdf-open')
+      ? (active && active.isConnected && active.closest?.('#pdfPages') ? active : document.querySelector('#pdfPages math-field'))
+      : (active && active.tagName === 'MATH-FIELD' ? active : lastLine());
     const pos = field && typeof field.position === 'number' ? field.position : null;
     const label = keyLabel(el);
     // Layer tabs switch the visible keys. The current tab is already selected.
@@ -1080,16 +1101,24 @@ customElements.whenDefined('math-field').then(() => {
     }
   }
 
-  // Copy every line as LaTeX text
+  // Copy every line as LaTeX text. While a PDF is open, copy that PDF's answers instead of the hidden typed sheet.
   document.getElementById('copyBtn').addEventListener('click', async () => {
-    try { await navigator.clipboard.writeText(text()); alert('Copied'); }
+    const copied = document.body.classList.contains('pdf-open')
+      ? [...document.querySelectorAll('#pdfPages math-field')].map(f => f.value).join('\n')
+      : text();
+    try { await navigator.clipboard.writeText(copied); alert('Copied'); }
     catch (e) { alert('Could not copy'); }
   });
 
-  // Empty this worksheet (Undo can bring it back)
+  // Empty this worksheet (Undo can bring it back). On a PDF, clear that PDF's answers and graphs.
   document.getElementById('clearBtn').addEventListener('click', () => {
     if (!confirm('Clear the whole page? Undo can bring it back.')) return;
     flush();
+    if (document.body.classList.contains('pdf-open')) {
+      window.pdfApi?.clear?.();
+      save();
+      return;
+    }
     sheet.replaceChildren();
     graphs = [];
     showGraphs();
@@ -1112,6 +1141,16 @@ customElements.whenDefined('math-field').then(() => {
       document.addEventListener('nlr-pdf-closed', () => {
         past = []; future = [];
         now = JSON.stringify(snapshot());
+        persist();
+      });
+      document.addEventListener('nlr-pdf-opened', () => {
+        // The header stays on screen. Show the PDF worksheet name, not the hidden typed title.
+        const heading = document.getElementById('docTitle');
+        const hash = window.pdfApi?.currentHash?.() || '';
+        window.pdfFiles?.read?.(hash).then(rec => {
+          if (!window.pdfApi?.isOpen?.()) return;
+          if (document.activeElement !== heading) heading.value = pdfTitle(rec && rec.name);
+        }).catch(() => {});
       });
       document.addEventListener('nlr-pdf-changed', () => save());
       const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
@@ -1143,10 +1182,12 @@ customElements.whenDefined('math-field').then(() => {
       // the tab and the title box. The title box is left alone while it is
       // being typed, so the cursor does not jump.
       function persist() {
-        // Show the worksheet's name in the browser tab and at the top of the page
-        document.title = (db.list[db.current].title.trim() || 'Untitled') + ' - ' + SITE_NAME;
-        const heading = document.getElementById('docTitle');
-        if (document.activeElement !== heading) heading.value = db.list[db.current].title;
+        // While a PDF is open, the tab and title box belong to that PDF, not the hidden typed worksheet
+        if (!window.pdfApi?.isOpen?.()) {
+          document.title = (db.list[db.current].title.trim() || 'Untitled') + ' - ' + SITE_NAME;
+          const heading = document.getElementById('docTitle');
+          if (document.activeElement !== heading) heading.value = db.list[db.current].title;
+        }
         try {
           // Keep the last readable copy so a later damaged save can be rolled back.
           // A failed copy must not stop the current worksheet from saving.
@@ -1292,7 +1333,17 @@ customElements.whenDefined('math-field').then(() => {
         persist();
       }
 
-      document.getElementById('docTitle').addEventListener('input', e => {
+      document.getElementById('docTitle').addEventListener('input', async e => {
+        // Renaming the open PDF must not rename the hidden typed worksheet
+        if (window.pdfApi?.isOpen?.()) {
+          const hash = window.pdfApi.currentHash?.() || '';
+          try {
+            const rec = await window.pdfFiles?.read?.(hash);
+            if (rec && rec.bytes) await window.pdfFiles.save(hash, e.target.value || rec.name, rec.bytes);
+          } catch (err) {}
+          window.pdfApi?.refreshSavedPdfs?.();
+          return;
+        }
         db.list[db.current].title = e.target.value;
         persist();
       });
@@ -1743,9 +1794,7 @@ customElements.whenDefined('math-field').then(() => {
     // The label path below is leftover from an older toolbar. Current tools are buttons.
     [...document.querySelectorAll('.actions .tool')].forEach(src => {
       if (src.classList.contains('pdf-only') && !document.body.classList.contains('pdf-open')) return;
-      // Worksheets and Graph stay in More while a PDF is open. New line and Clear stay out, because they edit the hidden typed worksheet.
-      if (!src.classList.contains('pdf-only') && document.body.classList.contains('pdf-open')
-          && ['newLineBtn', 'clearBtn'].includes(src.id)) return;
+      // While a PDF is open, More keeps the same tools. New line and Clear act on the PDF.
       const item = document.createElement('button');
       item.type = 'button';
       item.className = 'tool';
