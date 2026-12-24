@@ -197,8 +197,6 @@ async function readBackup(text) {
     } else {
       notes.push('The checksum did not match, so this file may be damaged.');
     }
-  } else {
-    notes.push('This older backup has no checksum.');
   }
 
   return { data, legacy, checksum, checksumOk, repaired: parsedResult.repaired, notes };
