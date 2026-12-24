@@ -1,7 +1,8 @@
 // --- Typing on top of a PDF worksheet ---
 // Pages are drawn with PDF.js. Each answer is a <math-field> placed by
 // percentage, so it stays put at any screen or print size.
-// The PDF itself is not stored, only your answers: reopen the file to get them back.
+// The PDF bytes are stored in IndexedDB. Answers stay in localStorage,
+// keyed by a SHA-256 of those bytes, so restore can reopen the same file.
 (() => {
   // PDF.js 4.10.38 lives in vendor/ so opening a PDF does not need the internet.
   // A module import needs a full address or a path that starts with ./ 
@@ -143,6 +144,53 @@
     return key;
   }
 
+  // Remember this PDF so a later backup can include the file, and so restore can reopen it
+  async function rememberPdf(name, data) {
+    if (!window.pdfFiles) return;
+    try {
+      const hash = await sha256Bytes(data);
+      await window.pdfFiles.save(hash, name, data);
+      try { localStorage.setItem(KEY + '-pdf-open', hash); } catch (e) {}
+    } catch (e) {
+      announce('The PDF opened, but this browser could not keep the file for backups.');
+    }
+  }
+
+  // Fill the Worksheets list of PDFs already stored in this browser
+  async function refreshSavedPdfs() {
+    const box = document.getElementById('savedPdfs');
+    const buttons = document.getElementById('savedPdfButtons');
+    if (!box || !buttons || !window.pdfFiles) return;
+    let files = [];
+    try { files = await window.pdfFiles.list(); } catch (e) { files = []; }
+    buttons.replaceChildren();
+    files.forEach(rec => {
+      if (!rec || !rec.hash) return;
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'tool';
+      btn.textContent = 'Open ' + (rec.name || 'PDF worksheet');
+      btn.addEventListener('click', async () => {
+        document.getElementById('sheetBox')?.close();
+        try { await openStored(rec.hash); }
+        catch (e) { console.error(e); alert('Could not open that PDF'); }
+      });
+      buttons.append(btn);
+    });
+    box.hidden = !files.length;
+  }
+
+  // Reopen a PDF already stored in this browser, without asking for the file
+  async function openStored(hash) {
+    const rec = await window.pdfFiles.read(hash);
+    if (!rec || !rec.bytes) throw new Error('That PDF is not stored here.');
+    const name = rec.name || 'worksheet.pdf';
+    const file = typeof File === 'function'
+      ? new File([rec.bytes], name, { type: 'application/pdf' })
+      : { name, arrayBuffer: async () => rec.bytes.slice(0) };
+    await openPdf(file);
+  }
+
   // Draw each page, then bring back saved answers
   async function openPdf(file) {
     const pdfjs = await loadPdfLibrary();
@@ -188,8 +236,10 @@
     document.title = file.name.replace(/\.pdf$/i, '') + ' - ' + SITE_NAME;
     document.body.classList.add('pdf-open');
     active = null;
-    // The PDF bytes themselves are not stored. Reopening the same file finds this hash.
+    // Reopening the same file finds this hash. The bytes themselves are kept in IndexedDB.
     storeKey = answerKey;
+    await rememberPdf(file.name || 'worksheet.pdf', data);
+    refreshSavedPdfs();
     let saved = [];
     // Unreadable saved answers stay unused, and the PDF still opens.
     try { saved = JSON.parse(localStorage.getItem(storeKey)) || []; } catch (e) {}
@@ -225,10 +275,13 @@
     document.body.classList.remove('pdf-open');
     document.title = sheetTitle;
     storeKey = '';
+    try { localStorage.removeItem(KEY + '-pdf-open'); } catch (e) {}
     go(lastLine());
     announce('PDF closed');
     document.dispatchEvent(new Event('nlr-pdf-closed'));
   });
+
+  document.getElementById('sheetsBtn')?.addEventListener('click', () => { refreshSavedPdfs(); });
 
   // Used by Undo, Redo, backup and restore. Storage keys stay math-worksheet-pdf: plus the file hash.
   window.pdfApi = {
@@ -236,6 +289,9 @@
     snapshot,
     save: saveBoxes,
     apply: applyBoxes,
+    openStored,
+    refreshSavedPdfs,
+    currentHash: () => storeKey.startsWith(KEY + '-pdf:') ? storeKey.slice((KEY + '-pdf:').length) : '',
     reload: () => {
       if (!storeKey) return;
       let saved = [];

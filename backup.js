@@ -2,13 +2,16 @@
 // A backup is a JSON file. Version 2 wraps the worksheet data and stores a
 // SHA-256 checksum of that data. The checksum says whether the file still
 // matches what was downloaded. A damaged file is still opened, and restore
-// keeps every part that can still be read.
+// keeps every part that can still be read, including a PDF file that is intact.
 // The same SHA-256 also names saved PDF answers from the file bytes.
+// Backups include those PDF files as well as the answers. Older backups have
+// answers and no PDF files; restore still keeps the worksheets and answers.
 
 const BACKUP_FORMAT = 'no-lead-required-backup';
 const BACKUP_VERSION = 2;
-// Skip huge files so opening or restoring a backup cannot freeze the page.
-const BACKUP_MAX_BYTES = 20 * 1024 * 1024;
+// Backups now carry PDF files, so the old 20 MB cap is too small.
+// This still stops a huge file from freezing the page.
+const BACKUP_MAX_BYTES = 200 * 1024 * 1024;
 
 // JSON with object keys in a fixed order, so the same data always hashes the same way
 function stableStringify(value) {
@@ -205,6 +208,56 @@ async function readBackup(text) {
   }
 
   return { data, checksum, checksumOk, repaired: parsedResult.repaired, notes };
+}
+
+// Turn PDF bytes into text so they can sit in the JSON backup
+function bytesToBase64(data) {
+  const bytes = data instanceof Uint8Array ? data : new Uint8Array(data);
+  let binary = '';
+  const size = 0x2000;
+  for (let i = 0; i < bytes.length; i += size) {
+    binary += String.fromCharCode.apply(null, bytes.subarray(i, i + size));
+  }
+  return btoa(binary);
+}
+
+// Turn backup text back into PDF bytes. Bad text throws, and restore skips that file.
+function base64ToBytes(text) {
+  const binary = atob(text);
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+  return bytes;
+}
+
+// A PDF file starts with %PDF. Anything else is not kept.
+function looksLikePdf(bytes) {
+  return bytes && bytes.length >= 5
+    && bytes[0] === 0x25 && bytes[1] === 0x50 && bytes[2] === 0x44 && bytes[3] === 0x46;
+}
+
+// Keep each PDF file that can still be read. A damaged file is skipped so the rest stay.
+function readablePdfFiles(pdfFiles) {
+  const kept = [];
+  let skipped = 0;
+  if (pdfFiles == null) return { kept, skipped };
+  if (typeof pdfFiles !== 'object' || Array.isArray(pdfFiles)) return { kept, skipped: 1 };
+  Object.entries(pdfFiles).forEach(([hash, entry]) => {
+    try {
+      const name = entry && typeof entry === 'object' && typeof entry.name === 'string' && entry.name
+        ? entry.name
+        : 'worksheet.pdf';
+      const encoded = typeof entry === 'string'
+        ? entry
+        : (entry && typeof entry === 'object' && typeof entry.bytes === 'string' ? entry.bytes : '');
+      if (!encoded) { skipped++; return; }
+      const bytes = base64ToBytes(encoded);
+      if (!looksLikePdf(bytes)) { skipped++; return; }
+      kept.push({ hash: String(hash), name, bytes });
+    } catch (err) {
+      skipped++;
+    }
+  });
+  return { kept, skipped };
 }
 
 // A saved worksheet list is usable only when every worksheet has a lines array.
