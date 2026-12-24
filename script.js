@@ -1032,29 +1032,33 @@ customElements.whenDefined('math-field').then(() => {
         } catch (e) {}
         return pdf;
       }
-      // A PDF answer is kept only when its page, place, and text can be read back
-      function pdfBoxesAreValid(boxes) {
-        return Array.isArray(boxes) && boxes.every(box =>
+      // Keep the PDF answers that still have a page, a place, and text
+      function readablePdfBoxes(boxes) {
+        if (!Array.isArray(boxes)) return null;
+        return boxes.filter(box =>
           box && typeof box === 'object'
           && Number.isFinite(box.page) && Number.isFinite(box.x) && Number.isFinite(box.y)
-          && typeof box.value === 'string');
+          && (typeof box.value === 'string' || typeof box.value === 'number'))
+          .map(box => ({ ...box, value: String(box.value) }));
       }
 
-      // Read worksheets out of a backup. A bad graph is skipped; a missing list is refused.
+      // Read worksheets out of a backup. A bad worksheet or graph is skipped so the rest can be kept.
       function worksheetsFromBackup(data) {
-        if (!data || typeof data.list !== 'object' || Array.isArray(data.list)) {
-          throw backupError('That backup has no worksheets.');
-        }
-        const skipped = { sheets: 0, graphs: 0 };
+        const skipped = { sheets: 0, graphs: 0, lines: 0 };
+        if (!data || typeof data.list !== 'object' || Array.isArray(data.list)) return { found: [], skipped };
         const found = Object.values(data.list).flatMap(d => {
           if (!d || !Array.isArray(d.lines)) { skipped.sheets++; return []; }
           const graphs = Array.isArray(d.graphs) ? d.graphs : [];
           const kept = graphs.filter(g => { try { drawGraph(g); return true; } catch (err) { return false; } });
           skipped.graphs += graphs.length - kept.length;
-          const lines = d.lines.filter(v => typeof v === 'string');
+          const lines = d.lines.flatMap(v => {
+            if (typeof v === 'string') return [v];
+            if (typeof v === 'number') return [String(v)];
+            skipped.lines++;
+            return [];
+          });
           return [{ title: String(d.title ?? 'Worksheet'), lines: lines.length ? lines : [''], graphs: kept }];
         });
-        if (!found.length) throw backupError('That backup has no worksheets that can be restored.');
         return { found, skipped };
       }
 
@@ -1093,9 +1097,11 @@ customElements.whenDefined('math-field').then(() => {
           };
           const packed = await packBackup(data);
           const text = JSON.stringify(packed);
-          // Read the file back before download, so a bad checksum is caught here
+          // Read the file back before download. A file this page just made should match its checksum.
           const checked = await readBackup(text);
-          if (checked.checksum !== packed.checksum.value) throw backupError('The backup could not be checked. Nothing was downloaded.');
+          if (!checked.checksumOk || checked.checksum !== packed.checksum.value) {
+            throw backupError('The backup could not be checked. Nothing was downloaded.');
+          }
           const day = new Date().toISOString().slice(0, 10);
           const link = document.createElement('a');
           link.href = URL.createObjectURL(new Blob([text], { type: 'application/octet-stream' }));
@@ -1111,7 +1117,7 @@ customElements.whenDefined('math-field').then(() => {
           alert(message);
         }
       });
-      // Restoring adds worksheet copies. The file is checked before any saved work is changed.
+      // Restoring adds worksheet copies and keeps every part of the file that can still be read.
       document.getElementById('restoreIn').addEventListener('change', async e => {
         const status = document.getElementById('backupStatus');
         const file = e.target.files[0];
@@ -1124,37 +1130,56 @@ customElements.whenDefined('math-field').then(() => {
           const data = checked.data;
           const { found, skipped } = worksheetsFromBackup(data);
           const pdfEntries = [];
-          if (data.pdf != null) {
-            if (typeof data.pdf !== 'object' || Array.isArray(data.pdf)) throw backupError('The PDF answers in that backup could not be read.');
+          let skippedPdf = 0;
+          if (data.pdf && typeof data.pdf === 'object' && !Array.isArray(data.pdf)) {
             Object.entries(data.pdf).forEach(([key, boxes]) => {
               if (!key.startsWith(KEY + '-pdf:')) return;
-              if (!pdfBoxesAreValid(boxes)) throw backupError('The PDF answers in that backup are damaged. Nothing was restored.');
-              pdfEntries.push([key, boxes]);
+              const kept = readablePdfBoxes(boxes);
+              if (!kept) { skippedPdf++; return; }
+              skippedPdf += boxes.length - kept.length;
+              // Keep local PDF answers when this file has none left that can be read
+              if (kept.length) pdfEntries.push([key, kept]);
             });
-          }
-          let keys = null;
-          if (data.keys != null) {
-            if (typeof data.keys !== 'object' || Array.isArray(data.keys)
-                || Object.values(data.keys).some(name => typeof name !== 'string')) {
-              throw backupError('The shortcuts in that backup could not be read. Nothing was restored.');
-            }
-            keys = data.keys;
-          }
-          const prefs = data.prefs && typeof data.prefs === 'object' && !Array.isArray(data.prefs) ? data.prefs : {};
-          ['nameIn', 'classIn', 'theme', 'prof'].forEach(id => {
-            if (prefs[id] != null && typeof prefs[id] !== 'string') {
-              throw backupError('The saved settings in that backup could not be read. Nothing was restored.');
-            }
-          });
+          } else if (data.pdf != null) skippedPdf++;
 
-          const note = checked.legacy
-            ? 'This older backup has no checksum. '
-            : 'Checksum matched. ';
-          const skipNote = (skipped.sheets || skipped.graphs)
-            ? ' ' + skipped.sheets + ' worksheet(s) and ' + skipped.graphs + ' graph(s) could not be read and will be skipped.'
+          // Keep shortcut names that are still text. Unreadable ones stay as they are saved here.
+          let keys = null;
+          let skippedKeys = 0;
+          if (data.keys && typeof data.keys === 'object' && !Array.isArray(data.keys)) {
+            keys = {};
+            Object.entries(data.keys).forEach(([name, value]) => {
+              if (typeof value === 'string') keys[name] = value;
+              else skippedKeys++;
+            });
+          } else if (data.keys != null) skippedKeys++;
+
+          const prefs = {};
+          let skippedPrefs = 0;
+          if (data.prefs && typeof data.prefs === 'object' && !Array.isArray(data.prefs)) {
+            ['nameIn', 'classIn', 'theme', 'prof'].forEach(id => {
+              if (data.prefs[id] == null) return;
+              if (typeof data.prefs[id] === 'string') prefs[id] = data.prefs[id];
+              else skippedPrefs++;
+            });
+          } else if (data.prefs != null) skippedPrefs++;
+
+          const keptSomething = found.length || pdfEntries.length || (keys && Object.keys(keys).length) || Object.keys(prefs).length;
+          if (!keptSomething) throw backupError('Nothing in that backup could be read.');
+
+          const note = checked.checksumOk ? 'Checksum matched. ' : checked.notes.join(' ') + ' ';
+          const skips = [];
+          if (skipped.sheets) skips.push(skipped.sheets + ' worksheet(s)');
+          if (skipped.graphs) skips.push(skipped.graphs + ' graph(s)');
+          if (skipped.lines) skips.push(skipped.lines + ' line(s)');
+          if (skippedPdf) skips.push(skippedPdf + ' PDF answer(s)');
+          if (skippedKeys) skips.push(skippedKeys + ' shortcut(s)');
+          if (skippedPrefs) skips.push(skippedPrefs + ' setting(s)');
+          const skipNote = skips.length ? ' These could not be read and will be skipped: ' + skips.join(', ') + '.' : '';
+          const replaceNote = (keys && Object.keys(keys).length) || Object.keys(prefs).length
+            ? ' Shortcuts and settings that can be read will replace the ones saved here.'
             : '';
           if (!confirm(note + 'Restore ' + found.length + ' worksheet(s)?' + skipNote
-              + ' Current worksheets stay. Shortcuts and settings in the file will replace the ones saved here.')) {
+              + ' Current worksheets stay.' + replaceNote)) {
             if (status) status.textContent = 'Restore cancelled. Nothing was changed.';
             return;
           }
@@ -1169,8 +1194,11 @@ customElements.whenDefined('math-field').then(() => {
 
           pdfEntries.forEach(([key, boxes]) => localStorage.setItem(key, JSON.stringify(boxes)));
           if (window.pdfApi?.isOpen()) window.pdfApi.reload();
-          if (keys) {
-            localStorage.setItem(KEY + '-keys', JSON.stringify(keys));
+          if (keys && Object.keys(keys).length) {
+            // Keep shortcuts already saved here, and replace only the names this file could read
+            let currentKeys = {};
+            try { currentKeys = JSON.parse(localStorage.getItem(KEY + '-keys')) || {}; } catch (err) {}
+            localStorage.setItem(KEY + '-keys', JSON.stringify({ ...currentKeys, ...keys }));
             window.reloadShortcuts?.();
           }
           if (prefs.nameIn != null) {
@@ -1192,7 +1220,8 @@ customElements.whenDefined('math-field').then(() => {
             localStorage.setItem(KEY + '-theme', prefs.theme);
           }
           listSheets();
-          const done = note + 'Restored ' + found.length + ' worksheet(s). Pick one from the list. The PDF file itself is not in the backup; open the same PDF again to see restored answers.';
+          const done = note + 'Restored ' + found.length + ' worksheet(s).' + skipNote
+            + ' Pick one from the list. The PDF file itself is not in the backup; open the same PDF again to see restored answers.';
           if (status) status.textContent = done;
           alert(done);
         } catch (err) {
@@ -1209,7 +1238,7 @@ customElements.whenDefined('math-field').then(() => {
             } catch (roll) {}
             window.reloadShortcuts?.();
           }
-          const message = err && err.backup ? err.message : 'That file is not a worksheet backup. Nothing was restored.';
+          const message = err && err.backup ? err.message : 'That backup file could not be read.';
           if (status) status.textContent = message;
           alert(message);
         }

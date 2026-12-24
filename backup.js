@@ -1,7 +1,8 @@
 // --- Backup files ---
 // A backup is a JSON file. Version 2 wraps the worksheet data and stores a
-// SHA-256 checksum of that data, so a damaged or edited file can be refused
-// before anything already saved is changed. Older backups have no checksum.
+// SHA-256 checksum of that data. The checksum says whether the file still
+// matches what was downloaded. A damaged file is still opened, and restore
+// keeps every part that can still be read. Older backups have no checksum.
 
 const BACKUP_FORMAT = 'no-lead-required-backup';
 const BACKUP_VERSION = 2;
@@ -95,41 +96,108 @@ function backupError(message) {
   return err;
 }
 
-// Read a backup file. Older files without a checksum still open, with a warning.
+// Keep the last complete value in a backup that was cut off, then close the open brackets
+function closeTruncatedJson(text) {
+  let inString = false;
+  let escape = false;
+  const stack = [];
+  let expect = 'value';
+  let lastGood = 0;
+  let lastStack = [];
+  const mark = end => { lastGood = end; lastStack = stack.slice(); };
+
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    if (inString) {
+      if (escape) escape = false;
+      else if (ch === '\\') escape = true;
+      else if (ch === '"') {
+        inString = false;
+        // A finished key is not safe yet. A finished value is.
+        if (expect === 'value') { expect = 'comma'; mark(i + 1); }
+        else expect = 'colon';
+      }
+      continue;
+    }
+    if (ch === ' ' || ch === '\n' || ch === '\r' || ch === '\t') continue;
+    if (ch === '"') { inString = true; continue; }
+    if (ch === '{') { stack.push('{'); expect = 'key'; continue; }
+    if (ch === '[') { stack.push('['); expect = 'value'; continue; }
+    if (ch === '}' || ch === ']') {
+      stack.pop();
+      expect = 'comma';
+      mark(i + 1);
+      continue;
+    }
+    if (ch === ':') { expect = 'value'; continue; }
+    if (ch === ',') {
+      expect = stack.at(-1) === '{' ? 'key' : 'value';
+      continue;
+    }
+    // Numbers and true, false, or null
+    let end = i + 1;
+    while (end < text.length && /[0-9eE+.\-a-z]/.test(text[end])) end++;
+    expect = 'comma';
+    mark(end);
+    i = end - 1;
+  }
+
+  let out = text.slice(0, lastGood);
+  while (lastStack.length) out += lastStack.pop() === '{' ? '}' : ']';
+  return out;
+}
+
+// Read JSON, and if the file was cut off, keep the part that can still be closed
+function parseBackupText(text) {
+  try { return { value: JSON.parse(text), repaired: false }; }
+  catch (err) {}
+  try { return { value: JSON.parse(closeTruncatedJson(text)), repaired: true }; }
+  catch (err) { return null; }
+}
+
+// Pull the worksheet data out of a parsed backup, including a newer or partial file
+function backupDataFrom(parsed) {
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return null;
+  if (parsed.data && typeof parsed.data === 'object' && !Array.isArray(parsed.data)) return parsed.data;
+  if (parsed.list && typeof parsed.list === 'object') return parsed;
+  return null;
+}
+
+// Read a backup file. A bad checksum or a cut-off file is reported, and readable data is still returned.
 async function readBackup(text) {
   if (typeof text !== 'string' || !text.trim()) throw backupError('That backup file is empty.');
   if (text.length > BACKUP_MAX_BYTES) throw backupError('That backup file is too large to open.');
-  let parsed;
-  try { parsed = JSON.parse(text); }
-  catch (err) { throw backupError('That file is not a worksheet backup.'); }
-  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
-    throw backupError('That file is not a worksheet backup.');
+  const parsedResult = parseBackupText(text);
+  if (!parsedResult) throw backupError('That backup file could not be read.');
+  const parsed = parsedResult.value;
+  const data = backupDataFrom(parsed);
+  if (!data) throw backupError('That backup file could not be read.');
+
+  const notes = [];
+  if (parsedResult.repaired) notes.push('The file was incomplete, so the part that could still be read was kept.');
+  const legacy = parsed.format !== BACKUP_FORMAT && !(parsed.data && typeof parsed.data === 'object');
+  if (parsed.format === BACKUP_FORMAT && parsed.version !== BACKUP_VERSION) {
+    notes.push('This backup was made by a different version. Readable parts were kept.');
   }
 
-  // Version 2: check the wrapper, then the checksum, before trusting the data
-  if (parsed.format === BACKUP_FORMAT || parsed.version === BACKUP_VERSION) {
-    if (parsed.format !== BACKUP_FORMAT) throw backupError('That file is not a worksheet backup.');
-    if (parsed.version !== BACKUP_VERSION) {
-      throw backupError('This backup was made by a newer version of No Lead Required. Update the page, then restore it.');
-    }
-    if (!parsed.data || typeof parsed.data !== 'object') throw backupError('That backup file is incomplete.');
+  let checksum = '';
+  let checksumOk = false;
+  if (!legacy) {
     const expected = parsed.checksum && typeof parsed.checksum.value === 'string'
       ? parsed.checksum.value.toLowerCase() : '';
-    if (parsed.checksum?.algorithm !== 'SHA-256' || !/^[0-9a-f]{64}$/.test(expected)) {
-      throw backupError('That backup file has no usable checksum.');
+    checksum = await sha256Hex(stableStringify(data));
+    if (parsed.checksum?.algorithm === 'SHA-256' && /^[0-9a-f]{64}$/.test(expected) && checksum === expected && !parsedResult.repaired) {
+      checksumOk = true;
+    } else if (!/^[0-9a-f]{64}$/.test(expected)) {
+      notes.push('This backup has no usable checksum.');
+    } else {
+      notes.push('The checksum did not match, so this file may be damaged.');
     }
-    const actual = await sha256Hex(stableStringify(parsed.data));
-    if (actual !== expected) {
-      throw backupError('This backup file is damaged or was changed. Nothing was restored.');
-    }
-    return { data: parsed.data, legacy: false, checksum: actual };
+  } else {
+    notes.push('This older backup has no checksum.');
   }
 
-  // Older backups are the worksheet list itself
-  if (parsed.list && typeof parsed.list === 'object') {
-    return { data: parsed, legacy: true, checksum: '' };
-  }
-  throw backupError('That file is not a worksheet backup.');
+  return { data, legacy, checksum, checksumOk, repaired: parsedResult.repaired, notes };
 }
 
 // A saved worksheet list is usable only when it has a current worksheet with lines
