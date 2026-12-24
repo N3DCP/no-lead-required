@@ -1298,8 +1298,7 @@ customElements.whenDefined('math-field').then(() => {
         open(Object.keys(db.list)[0] || addSheet('Worksheet 1', { lines: [''], graphs: [] }));
         listSheets();
       });
-      // Collect PDF answers already stored under the existing math-worksheet-pdf: keys.
-      // Those keys used the file name and size, and now use a hash of the file bytes.
+      // Collect PDF answers stored under math-worksheet-pdf: keys, named by a hash of the file bytes.
       function readPdfStore() {
         const pdf = {};
         try {
@@ -1558,7 +1557,8 @@ customElements.whenDefined('math-field').then(() => {
               pdfNote = ' The PDF file was restored. Open it from Worksheets to see the answers.';
             }
           } else if (pdfEntries.length) {
-            pdfNote = ' This backup has PDF answers and no PDF file. Open the same PDF to see those answers.';
+            // Answers can still be kept when no PDF file in this backup could be read
+            pdfNote = ' PDF answers were restored. Open the same PDF to see those answers.';
           }
           const done = note + 'Restored ' + found.length + ' worksheet(s).' + skipNote
             + ' Pick one from the list.' + pdfNote;
