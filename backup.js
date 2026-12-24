@@ -2,7 +2,7 @@
 // A backup is a JSON file. Version 2 wraps the worksheet data and stores a
 // SHA-256 checksum of that data. The checksum says whether the file still
 // matches what was downloaded. A damaged file is still opened, and restore
-// keeps every part that can still be read. Older backups have no checksum.
+// keeps every part that can still be read.
 
 const BACKUP_FORMAT = 'no-lead-required-backup';
 const BACKUP_VERSION = 2;
@@ -158,11 +158,11 @@ function parseBackupText(text) {
   catch (err) { return null; }
 }
 
-// Pull the worksheet data out of a parsed backup, including a newer or partial file
+// Pull the worksheet data out of a parsed backup, including a newer or partial file.
+// Current backups wrap that data. A file with no data wrapper is not restored.
 function backupDataFrom(parsed) {
   if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return null;
   if (parsed.data && typeof parsed.data === 'object' && !Array.isArray(parsed.data)) return parsed.data;
-  if (parsed.list && typeof parsed.list === 'object') return parsed;
   return null;
 }
 
@@ -178,28 +178,23 @@ async function readBackup(text) {
 
   const notes = [];
   if (parsedResult.repaired) notes.push('The file was incomplete, so the part that could still be read was kept.');
-  // Older backups have no format name and no data wrapper. The file itself is the data.
-  const legacy = parsed.format !== BACKUP_FORMAT && !(parsed.data && typeof parsed.data === 'object');
   if (parsed.format === BACKUP_FORMAT && parsed.version !== BACKUP_VERSION) {
     notes.push('This backup was made by a different version. Readable parts were kept.');
   }
 
-  let checksum = '';
+  const expected = parsed.checksum && typeof parsed.checksum.value === 'string'
+    ? parsed.checksum.value.toLowerCase() : '';
+  const checksum = await sha256Hex(stableStringify(data));
   let checksumOk = false;
-  if (!legacy) {
-    const expected = parsed.checksum && typeof parsed.checksum.value === 'string'
-      ? parsed.checksum.value.toLowerCase() : '';
-    checksum = await sha256Hex(stableStringify(data));
-    if (parsed.checksum?.algorithm === 'SHA-256' && /^[0-9a-f]{64}$/.test(expected) && checksum === expected && !parsedResult.repaired) {
-      checksumOk = true;
-    } else if (!/^[0-9a-f]{64}$/.test(expected)) {
-      notes.push('This backup has no usable checksum.');
-    } else {
-      notes.push('The checksum did not match, so this file may be damaged.');
-    }
+  if (parsed.checksum?.algorithm === 'SHA-256' && /^[0-9a-f]{64}$/.test(expected) && checksum === expected && !parsedResult.repaired) {
+    checksumOk = true;
+  } else if (!/^[0-9a-f]{64}$/.test(expected)) {
+    notes.push('This backup has no usable checksum.');
+  } else {
+    notes.push('The checksum did not match, so this file may be damaged.');
   }
 
-  return { data, legacy, checksum, checksumOk, repaired: parsedResult.repaired, notes };
+  return { data, checksum, checksumOk, repaired: parsedResult.repaired, notes };
 }
 
 // A saved worksheet list is usable only when every worksheet has a lines array.
