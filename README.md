@@ -23,6 +23,7 @@ Created by Lucas Moeller with the assistance of generative AI.
 
 ## Install as an app
 Open the live site in Chrome or Edge and choose Install (the icon in the address bar or in the menu).
+After that first online open, the installed desktop app works without internet, including math typing, graphs, and PDF worksheets.
 
 ## Using it
 - **New line:** press Enter.
@@ -34,13 +35,16 @@ Open the live site in Chrome or Edge and choose Install (the icon in the address
 - **Backups:** Worksheets, then Download backup file. The PDF file itself is not in the backup.
 
 ## Running it
-Keep `index.html`, `styles.css`, `script.js`, `pdf-worksheet.js` and `shortcuts.js` in the same folder and open `index.html`.
-An internet connection is needed the first time, to load MathLive and PDF.js.
+Keep the worksheet files and the `vendor` folder together.
+MathLive and PDF.js are stored in `vendor/`, so the page does not download them from the internet.
 
 ### Offline use
-On the hosted (https) version: open the site online and reload once. Math fonts and the PDF
-font files are saved with the rest of the app. After that it works without internet in that browser.
-Opening `index.html` straight from your computer still needs internet.
+MathLive and PDF.js are included, so the page does not need an internet connection to load them.
+
+On the hosted https site, in the installed desktop app, or in a copy opened through a local server, open the page once. The browser saves it. After that the worksheet, math typing, graphs, and PDF opening work with no internet.
+To open a downloaded copy, run a local server in this folder, for example `python3 -m http.server 8765`, then visit `http://localhost:8765`. That local server does not need internet.
+
+Opening `index.html` by double-clicking it cannot open PDFs, because browsers block that file load. Use the hosted site or a local server.
 To host it, turn on GitHub Pages in the repository settings.
 
 ## Your data
@@ -53,10 +57,11 @@ Work is saved only in your browser. Clearing browser data erases it, so download
 - `pdf-worksheet.js`: typing on PDFs
 - `shortcuts.js`: custom key bindings
 - `sw.js`: offline support
+- `vendor/`: MathLive and PDF.js, including fonts and PDF character maps
 
 ## Known limits
 - The PDF file itself is not stored in the browser or in backup files. Reopen the same PDF to see saved answers.
-- Offline use works only on the hosted (https) site.
+- A double-clicked `index.html` cannot open PDFs. Offline use needs the hosted https site or a local server.
 - Sending email is not automatic: you attach the PDF yourself.
 
 ## Contributing

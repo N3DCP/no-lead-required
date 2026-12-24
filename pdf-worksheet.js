@@ -3,7 +3,15 @@
 // percentage, so it stays put at any screen or print size.
 // The PDF itself is not stored, only your answers: reopen the file to get them back.
 (() => {
-  const PDFJS = 'https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/';
+  // PDF.js 4.10.38 lives in vendor/ so opening a PDF does not need the internet.
+  // A module import needs a full address or a path that starts with ./ 
+  const pageUrl = new URL(location.href);
+  if (!pageUrl.pathname.endsWith('/')) {
+    pageUrl.pathname = /\.[a-z0-9]+$/i.test(pageUrl.pathname)
+      ? pageUrl.pathname.replace(/[^/]+$/, '')
+      : pageUrl.pathname + '/';
+  }
+  const PDFJS = new URL('vendor/pdfjs/', pageUrl).href;
   const holder = document.getElementById('pdfPages');
   const picker = document.getElementById('pdfIn');
   let storeKey = '';
