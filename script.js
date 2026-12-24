@@ -442,7 +442,7 @@ function describe({ eq, pts, join, dotted }) {
 function addLine(after, value = '') {
   const f = document.createElement('math-field');
   sheet.insertBefore(f, after ? after.nextSibling : null);
-  f.mathVirtualKeyboardPolicy = matchMedia('(pointer: coarse)').matches ? 'auto' : 'manual';  // touch: open on tap
+  f.mathVirtualKeyboardPolicy = matchMedia('(pointer: coarse)').matches ? 'auto' : 'manual';  // touch: open on tap. Load-time open or closed is set after the keyboard is ready.
   f.mathModeSpace = '\\:';          // space bar leaves a gap
   f.value = value;
   nameMathField(f);
@@ -765,8 +765,30 @@ customElements.whenDefined('math-field').then(() => {
     if (!wasOpen) announce('Math keyboard open. Tab to the keys, then use the arrow keys and Enter.');
     return wasOpen;
   }
+  // Touch lines reopen the keyboard while they stay focused. After a close,
+  // keep it closed until the person opens it again.
+  let holdClosed = false;
+  function showMathKeyboard() {
+    holdClosed = false;
+    active?.focus();
+    kb.show();
+  }
+  function hideMathKeyboard() {
+    holdClosed = true;
+    kb.hide();
+  }
+  // A tap on a math line is the person opening the keyboard
+  document.addEventListener('pointerdown', e => {
+    const path = e.composedPath?.() || [];
+    if (path.some(node => node?.tagName === 'MATH-FIELD')) holdClosed = false;
+  }, true);
+
   // Keep the action bar sitting just above the keyboard
   kb.addEventListener('geometrychange', () => {
+    if (holdClosed && kb.visible) {
+      kb.hide();
+      return;
+    }
     placeToolbarAboveKeyboard();
     // The backdrop finishes moving after this event, so place the bar again
     requestAnimationFrame(() => placeToolbarAboveKeyboard());
@@ -809,10 +831,24 @@ customElements.whenDefined('math-field').then(() => {
 
   // Show or hide the math keyboard
   document.getElementById('keyboardBtn').addEventListener('click', () => {
-    const kb = window.mathVirtualKeyboard;
-    active.focus();
-    kb.visible ? kb.hide() : kb.show();
+    if (kb.visible) {
+      hideMathKeyboard();
+      active?.focus();
+      announce('Math keyboard closed');
+    } else {
+      showMathKeyboard();
+    }
   });
+
+  // Same phone layout as the stylesheet: a narrow screen, or a phone held sideways.
+  // Tablets and desktops start with the math keyboard open. Phones wait until
+  // the person opens it with Math keyboard.
+  if (!matchMedia('(max-width: 600px), (max-height: 500px)').matches) {
+    showMathKeyboard();
+  } else {
+    // A math line already has focus. Keep a phone's keyboard closed until it is opened.
+    hideMathKeyboard();
+  }
 
   // On-screen keys are plain boxes by default, so give them names and keyboard control
   let keyboardWatch = null;
@@ -975,7 +1011,7 @@ customElements.whenDefined('math-field').then(() => {
     if (e.key !== 'Escape' || !window.mathVirtualKeyboard?.visible) return;
     if (document.querySelector('dialog[open]')) return;
     e.preventDefault();
-    window.mathVirtualKeyboard.hide();
+    hideMathKeyboard();
     active?.focus();
     announce('Math keyboard closed');
   });

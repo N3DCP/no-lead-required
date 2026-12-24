@@ -50,7 +50,7 @@
   function addBox(page, x, y, value = '') {
     const f = document.createElement('math-field');
     page.appendChild(f);
-    f.mathVirtualKeyboardPolicy = matchMedia('(pointer: coarse)').matches ? 'auto' : 'manual';  // touch: open on tap
+    f.mathVirtualKeyboardPolicy = matchMedia('(pointer: coarse)').matches ? 'auto' : 'manual';  // touch: open on tap. Load-time open or closed is set in script.js.
     f.mathModeSpace = '\\:';
     f.value = value;
     place(f, x, y);
