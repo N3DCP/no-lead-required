@@ -577,24 +577,79 @@ customElements.whenDefined('math-field').then(() => {
     'numeric', 'alphabetic', 'greek'
   ];
 
-  // Keep the action bar sitting just above the keyboard
-  kb.addEventListener('geometrychange', () => {
-    const h = kb.boundingRect.height;
+  // MathLive's reported height leaves out the keyboard's top padding, so the
+  // visible keys sit a few pixels higher than that number. Key rows can also
+  // stick out below a short screen, so include the lowest visible key.
+  function visualKeyboardHeight() {
+    const backdrop = document.querySelector('.ML__keyboard.is-visible .MLK__backdrop');
+    if (!backdrop) return window.mathVirtualKeyboard?.boundingRect.height || 0;
+    return Math.max(0, Math.round(window.innerHeight - backdrop.getBoundingClientRect().top));
+  }
+  function naturalKeyboardHeight() {
+    const reported = kb.boundingRect.height || 0;
+    const backdrop = document.querySelector('.ML__keyboard.is-visible .MLK__backdrop');
+    if (!backdrop) return reported;
+    const top = backdrop.getBoundingClientRect().top;
+    let bottom = Math.max(window.innerHeight, backdrop.getBoundingClientRect().bottom);
+    backdrop.querySelectorAll('.MLK__keycap, .layer-switch, .MLK__toolbar, .action').forEach(el => {
+      if (!el.getClientRects().length) return;
+      bottom = Math.max(bottom, el.getBoundingClientRect().bottom);
+    });
+    return Math.max(reported, Math.round(bottom - top));
+  }
+  // Sit the action bar on the visible keyboard, and on a short sideways phone
+  // leave room for the bar and a line of work. Keys stay large; extra rows scroll.
+  function placeToolbarAboveKeyboard() {
+    const reported = kb.boundingRect.height;
     const wasOpen = document.body.classList.contains('kb-open');
     const bar = document.querySelector('.toolbar');
+    const open = reported > 0;
     // With the keyboard open the bar shrinks to a few buttons, to show more page
-    document.body.classList.toggle('kb-open', h > 0);
-    document.getElementById('keyboardBtn').textContent = h > 0 ? 'Close keyboard' : 'Math keyboard';
-    bar.style.bottom = h + 'px';
-    document.body.style.paddingBottom = h > 0 ? (h + bar.offsetHeight + 16) + 'px' : '';
-    if (h > 0 && active) active.scrollIntoView({ block: 'nearest' });
-    if (h > 0) {
-      window.mathVirtualKeyboard.connect();
-      watchMathKeyboard();
-      prepareMathKeyboard();
-      // Height can change while the keyboard stays open; announce only when it first appears
-      if (!wasOpen) announce('Math keyboard open. Tab to the keys, then use the arrow keys and Enter.');
+    document.body.classList.toggle('kb-open', open);
+    document.getElementById('keyboardBtn').textContent = open ? 'Close keyboard' : 'Math keyboard';
+    document.body.classList.remove('kb-capped');
+    document.documentElement.style.removeProperty('--kb-cap');
+    // Measure the keyboard after a previous cap is cleared
+    void document.body.offsetHeight;
+    if (!open) {
+      bar.style.bottom = '';
+      document.body.style.paddingBottom = '';
+      document.documentElement.style.removeProperty('--kb-scroll-margin');
+      return wasOpen;
     }
+    let used = visualKeyboardHeight() || reported;
+    const natural = naturalKeyboardHeight() || used;
+    // innerHeight <= 500 is a phone held sideways
+    if (window.innerHeight <= 500) {
+      const roomForPage = 100;
+      const maxKb = Math.max(168, window.innerHeight - bar.offsetHeight - roomForPage);
+      if (natural > maxKb) {
+        document.documentElement.style.setProperty('--kb-cap', maxKb + 'px');
+        document.body.classList.add('kb-capped');
+        used = visualKeyboardHeight() || maxKb;
+      }
+    }
+    bar.style.bottom = used + 'px';
+    const hideBelow = used + bar.offsetHeight + 16;
+    document.body.style.paddingBottom = hideBelow + 'px';
+    // Keep the line being typed above the bar, not under it
+    document.documentElement.style.setProperty('--kb-scroll-margin', hideBelow + 'px');
+    revealActiveLine();
+    window.mathVirtualKeyboard.connect();
+    watchMathKeyboard();
+    prepareMathKeyboard();
+    // Height can change while the keyboard stays open; announce only when it first appears
+    if (!wasOpen) announce('Math keyboard open. Tab to the keys, then use the arrow keys and Enter.');
+    return wasOpen;
+  }
+  // Keep the action bar sitting just above the keyboard
+  kb.addEventListener('geometrychange', () => {
+    placeToolbarAboveKeyboard();
+    // The backdrop finishes moving after this event, so place the bar again
+    requestAnimationFrame(() => placeToolbarAboveKeyboard());
+  });
+  window.addEventListener('resize', () => {
+    if (window.mathVirtualKeyboard?.visible) placeToolbarAboveKeyboard();
   });
 
   // Text switches the current line between words and math
@@ -687,6 +742,16 @@ customElements.whenDefined('math-field').then(() => {
     items.forEach(el => { el.tabIndex = -1; });
     next.tabIndex = 0;
     next.focus();
+    next.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  }
+  // Scroll the window so the line being typed sits above the action bar
+  function revealActiveLine() {
+    if (!active) return;
+    const bar = document.querySelector('.toolbar');
+    const rect = active.getBoundingClientRect();
+    const limit = bar.getBoundingClientRect().top - 8;
+    if (rect.bottom > limit) window.scrollBy(0, rect.bottom - limit);
+    else if (rect.top < 8) window.scrollBy(0, rect.top - 8);
   }
   // Turn a MathLive key definition into the command that key would type
   function keyCommand(cap) {
@@ -710,6 +775,8 @@ customElements.whenDefined('math-field').then(() => {
     keyboardItems().forEach(item => { item.tabIndex = item === el ? 0 : -1; });
     el.tabIndex = 0;
     el.focus();
+    // A sideways phone may scroll the key rows; keep the focused key on screen
+    el.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   }
   // MathLive pulls focus back to the line for a moment after the line loses it
   function focusKeyboardItemSoon(el) {
