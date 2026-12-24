@@ -7,12 +7,12 @@
 // Backups include those PDF files as well as the answers.
 // JSON has no comment syntax, so each backup starts with a comment field.
 // That text says the file is a No Lead Required backup and what the worksheet is.
-// Restore of a complete file requires that comment. A cut-off file may lose it;
-// salvage still keeps the readable parts.
+// New downloads write that comment. Restore does not require it. A file without
+// the comment still uses the same checksum and salvage rules as other current backups.
 
 const BACKUP_FORMAT = 'no-lead-required-backup';
 const BACKUP_VERSION = 2;
-// Readable note at the start of a downloaded backup. Restore checks this exact text.
+// Readable note at the start of a downloaded backup. Restore does not require it.
 const BACKUP_COMMENT = 'This file is a No Lead Required backup. No Lead Required is a worksheet for typing algebra and calculus instead of handwriting it.';
 // Backups now carry PDF files, so the old 20 MB cap is too small.
 // This still stops a huge file from freezing the page.
@@ -191,11 +191,6 @@ function hasPdfFilesField(data) {
   return !!(data && Object.prototype.hasOwnProperty.call(data, 'pdfFiles'));
 }
 
-// Current backups start with the No Lead Required comment.
-function hasBackupComment(parsed) {
-  return !!(parsed && parsed.comment === BACKUP_COMMENT);
-}
-
 // Read a backup file. A bad checksum or a cut-off file is reported, and readable data is still returned.
 async function readBackup(text) {
   if (typeof text !== 'string' || !text.trim()) throw backupError('That backup file is empty.');
@@ -214,11 +209,6 @@ async function readBackup(text) {
   // A complete file without pdfFiles is not the current format, so it is not restored.
   // A cut-off file may lose pdfFiles; salvage still keeps the readable parts.
   if (!hasPdfFilesField(data) && !parsedResult.repaired) {
-    throw backupError('That backup file could not be read.');
-  }
-  // A complete file without the comment is not the current format, so it is not restored.
-  // A cut-off file may lose the comment; salvage still keeps the readable parts.
-  if (!hasBackupComment(parsed) && !parsedResult.repaired) {
     throw backupError('That backup file could not be read.');
   }
 
