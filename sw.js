@@ -3,7 +3,7 @@
 // so the page can open without internet after the browser has saved it.
 // Works over https (such as GitHub Pages) or a local server.
 // A double-clicked file cannot use this service worker. That copy reads vendor/ directly.
-const CACHE = 'no-lead-v5';
+const CACHE = 'no-lead-v6';
 const FILES = [
   './',
   'index.html',
@@ -11,6 +11,9 @@ const FILES = [
   'script.js',
   'pdf-worksheet.js',
   'shortcuts.js',
+  'email.js',
+  'vendor/html2canvas/html2canvas.min.js',
+  'vendor/html2canvas/LICENSE',
   'manifest.json',
   'icon-192.png',
   'icon-512.png',

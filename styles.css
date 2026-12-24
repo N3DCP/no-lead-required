@@ -164,6 +164,17 @@ dialog input { display: block; width: 100%; margin: 4px 0 12px; padding: 8px; fo
 dialog button { width: 100%; margin-top: 8px; }
 dialog input[type=checkbox] { display: inline; width: auto; }
 dialog .hint { font-size: 0.9rem; margin: 0 0 12px; line-height: 1.35; }
+#emailBox { width: min(420px, 92vw); }
+#emailBox h2 { font-size: 1.2rem; margin: 0 0 8px; }
+#emailBox select { display: block; width: 100%; margin: 4px 0 12px; padding: 8px; font: inherit; }
+#emailStatus { min-height: 1.3em; margin-top: 4px; }
+#emailStatus:empty { display: none; }
+/* Off-screen copy used only while the email PDF is drawn */
+#exportStage { position: fixed; left: -12000px; top: 0; background: #fff; color: #111; }
+#exportStage .paper { box-shadow: none; border-radius: 0; min-height: 0; }
+#exportStage .export-math { display: block; min-height: 1.35em; color: #111; }
+#exportStage .page .export-math { position: absolute; width: auto; min-width: 8%; }
+#exportStage figure button { display: none; }
 #symbolList { max-height: 50vh; overflow: auto; border: 1px solid #166534; border-radius: 8px; }
 #symbolList [role=option] {
   display: block; width: 100%; text-align: left; min-height: 48px;
