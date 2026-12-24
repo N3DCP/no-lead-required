@@ -63,7 +63,7 @@
 
   <dialog id="graphBox" aria-label="Draw a graph">
     <form method="dialog">
-      <label>Equations (separate a system with ;) <input type="text" id="eqIn" placeholder="y > x; y <= 4"></label>
+      <label>Equations (one per line) <textarea id="eqIn" rows="4" placeholder="y = x^2&#10;y > 2x + 1" style="display:block;width:100%;margin:4px 0 12px;padding:8px;font:inherit"></textarea></label>
       <label>Points <input type="text" id="ptsIn" placeholder="(1,2) (2,2)"></label>
       <label><input type="checkbox" id="joinIn"> Connect the points</label>
       <label><input type="checkbox" id="dotIn"> Dotted line</label>

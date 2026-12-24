@@ -11,12 +11,19 @@ Created by Lucas Moeller with the assistance of generative AI.
 
 ## Features
 - Math typing with a custom Algebra and Calculus keyboard
-- Column addition, subtraction and multiplication
-- Graphs: equations, points, inequalities and systems
-- Multiple saved worksheets, Undo/Redo and `.nlr` backup files
+- Column addition, subtraction, multiplication and long division
+- Graphs between your lines of work: several equations per graph, points, inequalities and systems
 - Type math on top of a PDF worksheet
-- Your own keyboard shortcuts for math symbols
-- Print to PDF, email draft, custom colors
+- Multiple saved worksheets, Undo/Redo and `.nlr` backup files
+- Print to PDF, then draft an email in your own mail app or share the file
+- Your own keyboard shortcuts (works with Stream Deck hotkeys)
+- Color themes, screen reader labels and phone layouts
+
+## Using it
+- **New line:** press Enter.
+- **Graph:** put each equation on its own line in the Graph window. Add another graph any time.
+- **PDF:** choose Open PDF, click where you want to answer, then Print / PDF.
+- **Backups:** Worksheets, then Download backup file.
 
 ## Running it
 Keep `index.html`, `styles.css`, `script.js`, `pdf-worksheet.js` and `shortcuts.js` in the same folder and open `index.html`.

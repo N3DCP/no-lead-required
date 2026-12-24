@@ -141,7 +141,7 @@ function split(eq) {
   return m ? { v: m[1].toLowerCase() === 'x' ? 'x' : 'y', op: m[2], rhs: m[3] } : { v: 'y', op: '=', rhs: t };
 }
 
-const parts = eq => eq.split(';').map(e => e.trim()).filter(Boolean);
+const parts = eq => eq.split(/[;\n]/).map(e => e.trim()).filter(Boolean);
 let clipId = 0;
 
 // Build one graph as an SVG string: grid, curves, shading, then points.
@@ -458,7 +458,7 @@ customElements.whenDefined('math-field').then(() => {
     subject.value = document.title.replace(' - ' + SITE_NAME, '') + ', ' + new Date().toLocaleDateString();
     box.showModal();
   });
-  document.getElementById('pdfStep').addEventListener('click', () => window.print());
+  document.getElementById('pdfStep').addEventListener('click', printPage);
   const mailWith = document.getElementById('mailWith');
   try { mailWith.value = localStorage.getItem(KEY + '-mail') || 'app'; } catch (e) {}
   const note = 'Hello,\n\nMy math work is attached as a PDF.\n\nThank you';
@@ -648,7 +648,7 @@ customElements.whenDefined('math-field').then(() => {
         e.target.value = '';
       });
 
-  document.getElementById('printBtn').addEventListener('click', () => window.print());
+  document.getElementById('printBtn').addEventListener('click', printPage);
 });
 
 // --- Extras ---
@@ -750,4 +750,17 @@ updateFavicon();
 // Keep a copy of the site for offline use (see sw.js)
 if ('serviceWorker' in navigator && location.protocol !== 'file:') {
   navigator.serviceWorker.register('sw.js').catch(e => console.warn('Offline mode unavailable', e));
+}
+
+// Printing: leave the line being typed, so no cursor or highlight ends up in the PDF
+window.addEventListener('beforeprint', () => {
+  if (document.activeElement?.tagName === 'MATH-FIELD') document.activeElement.blur();
+  window.mathVirtualKeyboard?.hide();
+});
+
+// Used by the Print and Save as PDF buttons. The short wait lets the cursor disappear.
+function printPage() {
+  document.activeElement?.blur();
+  window.mathVirtualKeyboard?.hide();
+  setTimeout(() => window.print(), 100);
 }

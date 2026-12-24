@@ -286,3 +286,14 @@ body.kb-open .tool { min-height: 34px; }
   /* 16px stops iPhones zooming in when a box is tapped */
   dialog input, dialog select, .who { font-size: 16px !important; }
 }
+
+/* Never print the typing cursor or highlights (covers the browser's own Print menu too) */
+@media print {
+  math-field, .page math-field:focus-within {
+    --caret-color: transparent !important;
+    --selection-background-color: transparent !important;
+    --contains-highlight-background-color: transparent !important;
+    background: transparent !important;
+  }
+  math-field::part(content) { caret-color: transparent; }
+}
