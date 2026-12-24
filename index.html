@@ -39,7 +39,7 @@
     <div id="pdfPages"></div>
     <input type="file" id="pdfIn" accept="application/pdf" hidden>
   </main>
-  <div class="sr-only" id="say" role="status"></div>
+  <div class="sr-only" id="say" role="status" aria-live="polite" aria-atomic="true"></div>
 
   <!-- Pop-up windows, opened from the bottom bar -->
   <dialog id="emailBox" aria-label="Email your work">
@@ -124,7 +124,7 @@
   <div class="toolbar" role="region" aria-label="Math tools">
     <div class="toolbar-inner">
       <div class="actions">
-        <button class="tool wide primary" id="newLineBtn" type="button">↓ New line</button>
+        <button class="tool wide primary" id="newLineBtn" type="button" aria-label="New line">↓ New line</button>
         <button class="tool wide" id="undoBtn" type="button">Undo</button>
         <button class="tool wide" id="redoBtn" type="button">Redo</button>
         <button class="tool wide" id="sheetsBtn" type="button">Worksheets</button>
@@ -134,7 +134,7 @@
         <button class="tool wide pdf-only" id="closePdfBtn" type="button">Close PDF</button>
         <button class="tool wide" id="keysBtn" type="button">Shortcuts</button>
         <button class="tool wide" id="symbolsBtn" type="button">Symbols</button>
-        <button class="tool wide" id="textBtn" type="button">Text</button>
+        <button class="tool wide" id="textBtn" type="button" aria-pressed="false" aria-label="Switch to text">Text</button>
         <button class="tool wide" id="keyboardBtn" type="button">Math keyboard</button>
         <button class="tool wide" id="copyBtn" type="button">Copy</button>
         <button class="tool wide danger" id="clearBtn" type="button">Clear</button>
