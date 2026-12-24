@@ -1,10 +1,10 @@
 // --- Offline support ---
 // Saves the site and its libraries in the browser so it opens without internet.
 // Only works over https (such as GitHub Pages) or localhost, not from a double-clicked file.
-const CACHE = 'no-lead-v1';
+const CACHE = 'no-lead-v2';
 const CDN = 'https://cdn.jsdelivr.net/npm/';
 const FILES = [
-  './', 'index.html', 'styles.css', 'script.js', 'pdf-worksheet.js', 'shortcuts.js',
+  './', 'index.html', 'styles.css', 'script.js', 'pdf-worksheet.js', 'shortcuts.js', 'manifest.json', 'icon-192.png', 'icon-512.png',
   CDN + 'mathlive@0.105.3/mathlive.min.js',
   CDN + 'pdfjs-dist@4.10.38/build/pdf.min.mjs',
   CDN + 'pdfjs-dist@4.10.38/build/pdf.worker.min.mjs'

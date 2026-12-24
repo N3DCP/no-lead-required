@@ -19,6 +19,9 @@ Created by Lucas Moeller with the assistance of generative AI.
 - Your own keyboard shortcuts (works with Stream Deck hotkeys)
 - Color themes, screen reader labels and phone layouts
 
+## Install as an app
+Open the live site in Chrome or Edge and choose Install (the icon in the address bar or in the menu).
+
 ## Using it
 - **New line:** press Enter.
 - **Graph:** put each equation on its own line in the Graph window. Add another graph any time.
