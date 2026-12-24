@@ -19,20 +19,35 @@ const lines = () => [...sheet.querySelectorAll(':scope > math-field')];
 const lastLine = () => lines().at(-1);
 const text = () => lines().map(f => f.value).join('\n');
 
-// Saving waits until typing pauses, so Undo steps are not one per keystroke.
-// flush() saves right away, before switching or clearing.
+// Undo waits until typing pauses, so one pause is one Undo step.
+// The worksheet itself is written as soon as it changes. A hidden or closed
+// page can freeze or skip the pause timer, and waiting those 400ms used to
+// drop the last work if someone left in that window.
+// restoring is true while a saved worksheet is being put back on the page,
+// because that is not a new edit.
 let saveTimer = null;
+let restoring = false;
 let commit = () => {};          // set up once the page is ready
+let persistNow = () => {};      // set up once saved worksheets are ready
 function save() {
+  if (restoring) return;
+  persistNow();
   clearTimeout(saveTimer);
   saveTimer = setTimeout(() => { saveTimer = null; commit(); }, 400);
 }
-// Save immediately if a save is still waiting
+// Write the current work, and finish a waiting Undo step, before switching, clearing, or leaving
 function flush() {
-  if (saveTimer === null) return;
-  clearTimeout(saveTimer);
-  saveTimer = null;
+  persistNow();
+  if (saveTimer !== null) {
+    clearTimeout(saveTimer);
+    saveTimer = null;
+  }
   commit();
+}
+// Hidden tabs are often frozen or discarded before the pause timer runs.
+// pagehide and beforeunload cover leaving, including a reload or close.
+function saveIfLeaving() {
+  flush();
 }
 
 // Put the cursor in a line, at its start or end
@@ -984,17 +999,22 @@ customElements.whenDefined('math-field').then(() => {
 
       // Rebuild the page from saved data
       function apply(state) {
-        sheet.replaceChildren();
-        active = null;
-        (state.lines.length ? state.lines : ['']).forEach(v => addLine(sheet.lastElementChild, v));
-        // A graph that cannot be drawn is left out, so the rest of the worksheet still opens
-        const savedGraphs = Array.isArray(state.graphs) ? state.graphs : [];
-        graphs = savedGraphs.filter(g => { try { drawGraph(g); return true; } catch (err) { return false; } });
-        showGraphs();
-        refreshLineLabels();
-        go(lastLine());
-        clearTimeout(saveTimer);       // loading is not an edit
-        saveTimer = null;
+        restoring = true;
+        try {
+          sheet.replaceChildren();
+          active = null;
+          (state.lines.length ? state.lines : ['']).forEach(v => addLine(sheet.lastElementChild, v));
+          // A graph that cannot be drawn is left out, so the rest of the worksheet still opens
+          const savedGraphs = Array.isArray(state.graphs) ? state.graphs : [];
+          graphs = savedGraphs.filter(g => { try { drawGraph(g); return true; } catch (err) { return false; } });
+          showGraphs();
+          refreshLineLabels();
+          go(lastLine());
+        } finally {
+          restoring = false;
+          clearTimeout(saveTimer);       // loading is not an edit
+          saveTimer = null;
+        }
       }
 
       // Copy what is on the page into the current worksheet
@@ -1002,6 +1022,18 @@ customElements.whenDefined('math-field').then(() => {
         Object.assign(db.list[db.current], snapshot());
         persist();
       }
+
+      // Write the current page now, without recording an Undo step.
+      // Undo still waits for the pause in save(), so typing is not one step per key.
+      persistNow = () => {
+        if (restoring) return;
+        if (window.pdfApi?.isOpen()) {
+          window.pdfApi.save();
+          return;
+        }
+        if (!db) return;
+        keep();
+      };
 
       commit = () => {
         if (window.pdfApi?.isOpen()) {
@@ -1032,8 +1064,10 @@ customElements.whenDefined('math-field').then(() => {
         persist();
       }
 
-      // Undo and Redo: move one snapshot between the two stacks
-      function step(from, to, word) {
+      // Undo and Redo: move one snapshot between the two stacks.
+      // Look up the stacks after flush(), because finishing a waiting save
+      // replaces the Redo list. Using the old list would drop Redo after a quick Undo.
+      function step(word) {
         flush();
         if (window.pdfApi?.isOpen()) {
           const src = word === 'undo' ? pdfPast : pdfFuture;
@@ -1045,6 +1079,8 @@ customElements.whenDefined('math-field').then(() => {
           announce(word + ' done');
           return;
         }
+        const from = word === 'undo' ? past : future;
+        const to = word === 'undo' ? future : past;
         if (!from.length) { announce('Nothing to ' + word); return; }
         to.push(now);
         now = from.pop();
@@ -1052,9 +1088,15 @@ customElements.whenDefined('math-field').then(() => {
         keep();
         announce(word + ' done');
       }
-      document.getElementById('undoBtn').addEventListener('click', () => step(past, future, 'undo'));
-      document.getElementById('redoBtn').addEventListener('click', () => step(future, past, 'redo'));
-      window.addEventListener('pagehide', flush);
+      document.getElementById('undoBtn').addEventListener('click', () => step('undo'));
+      document.getElementById('redoBtn').addEventListener('click', () => step('redo'));
+      // Save as soon as the page is hidden or closed. Mobile browsers may
+      // freeze timers after hide, so the 400ms Undo pause cannot be the only save.
+      document.addEventListener('visibilitychange', () => {
+        if (document.hidden) saveIfLeaving();
+      });
+      window.addEventListener('pagehide', saveIfLeaving);
+      window.addEventListener('beforeunload', saveIfLeaving);
 
       if (sheetsAreValid(db) && db.list[db.current]) open(db.current);
       else {                                 // first run: keep the work already on the page
