@@ -3,7 +3,7 @@
 // so the page can open without internet after the browser has saved it.
 // Works over https (such as GitHub Pages) or a local server.
 // A double-clicked file cannot use this service worker. That copy reads vendor/ directly.
-const CACHE = 'no-lead-v6';
+const CACHE = 'no-lead-v7';
 const FILES = [
   './',
   'index.html',

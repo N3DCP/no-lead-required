@@ -119,28 +119,41 @@
     </form>
   </dialog>
 
+  <!-- Colors and theme live here so the toolbar can stay a set of actions -->
+  <dialog id="lookBox" aria-labelledby="lookTitle">
+    <form method="dialog">
+      <h2 id="lookTitle">Appearance</h2>
+      <label>Theme <select id="themePick"></select></label>
+      <label class="color-row">Background <input type="color" id="pageColor" value="#0b140e"></label>
+      <label class="color-row">Worksheet <input type="color" id="paperColor" value="#ffffff"></label>
+      <button class="tool">Close</button>
+    </form>
+  </dialog>
+
   <div class="toolbar" role="region" aria-label="Math tools">
     <div class="toolbar-inner">
       <div class="actions">
-        <button class="tool wide primary" id="newLineBtn" type="button" aria-label="New line">↓ New line</button>
-        <button class="tool wide" id="undoBtn" type="button">Undo</button>
-        <button class="tool wide" id="redoBtn" type="button">Redo</button>
-        <button class="tool wide" id="sheetsBtn" type="button">Worksheets</button>
-        <label class="tool wide swatch">Theme <select id="themePick"></select></label>
-        <button class="tool wide" id="openPdfBtn" type="button">Open PDF</button>
-        <button class="tool wide pdf-only" id="addBoxBtn" type="button">Add box</button>
-        <button class="tool wide pdf-only" id="closePdfBtn" type="button">Close PDF</button>
-        <button class="tool wide" id="keysBtn" type="button">Shortcuts</button>
-        <button class="tool wide" id="symbolsBtn" type="button">Symbols</button>
-        <button class="tool wide" id="textBtn" type="button" aria-pressed="false" aria-label="Switch to text">Text</button>
-        <button class="tool wide" id="keyboardBtn" type="button">Math keyboard</button>
-        <button class="tool wide" id="copyBtn" type="button">Copy</button>
-        <button class="tool wide danger" id="clearBtn" type="button">Clear</button>
-        <button class="tool wide" id="graphBtn" type="button">Graph</button>
-        <button class="tool wide" id="emailBtn" type="button">Email</button>
-        <button class="tool wide" id="printBtn" type="button">Print / PDF</button>
-        <label class="tool wide swatch">Background <input type="color" id="pageColor" value="#0b140e"></label>
-        <label class="tool wide swatch">Worksheet <input type="color" id="paperColor" value="#ffffff"></label>
+        <div class="tool-group" role="group" aria-label="Writing">
+          <button class="tool wide primary" id="newLineBtn" type="button" aria-label="New line">New line</button>
+          <button class="tool wide" id="undoBtn" type="button">Undo</button>
+          <button class="tool wide" id="redoBtn" type="button">Redo</button>
+          <button class="tool wide" id="textBtn" type="button" aria-pressed="false" aria-label="Switch to text">Text</button>
+          <button class="tool wide" id="symbolsBtn" type="button">Symbols</button>
+          <button class="tool wide" id="keyboardBtn" type="button">Math keyboard</button>
+          <button class="tool wide" id="graphBtn" type="button">Graph</button>
+          <button class="tool wide pdf-only" id="addBoxBtn" type="button">Add box</button>
+          <button class="tool wide pdf-only" id="closePdfBtn" type="button">Close PDF</button>
+        </div>
+        <div class="tool-group" role="group" aria-label="Document">
+          <button class="tool wide" id="sheetsBtn" type="button">Worksheets</button>
+          <button class="tool wide" id="openPdfBtn" type="button">Open PDF</button>
+          <button class="tool wide" id="printBtn" type="button">Print / PDF</button>
+          <button class="tool wide" id="emailBtn" type="button">Email</button>
+          <button class="tool wide" id="copyBtn" type="button">Copy</button>
+          <button class="tool wide" id="keysBtn" type="button">Shortcuts</button>
+          <button class="tool wide" id="appearanceBtn" type="button" aria-haspopup="dialog" aria-controls="lookBox">Appearance</button>
+          <button class="tool wide danger" id="clearBtn" type="button">Clear</button>
+        </div>
       </div>
       <button class="tool wide more-btn" id="moreBtn" type="button" aria-haspopup="dialog" aria-controls="moreBox">More</button>
     </div>

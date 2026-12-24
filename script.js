@@ -315,7 +315,7 @@ function showGraphs() {
   const all = lines();
   graphs.forEach((g, i) => {
     const fig = document.createElement('figure');
-    fig.innerHTML = drawGraph(g) + '<figcaption></figcaption><button type="button">Remove graph</button>';
+    fig.innerHTML = drawGraph(g) + '<figcaption></figcaption><button type="button" class="graph-remove">Remove graph</button>';
     fig.querySelector('figcaption').textContent = describe(g);
     const svg = fig.querySelector('svg');
     svg.setAttribute('role', 'img');
@@ -1059,7 +1059,8 @@ customElements.whenDefined('math-field').then(() => {
   const moreList = document.getElementById('moreList');
   document.getElementById('moreBtn').addEventListener('click', () => {
     moreList.replaceChildren();
-    [...document.querySelectorAll('.actions > .tool, .actions > .swatch')].forEach(src => {
+    // Buttons now sit inside writing and document groups, so look through the groups
+    [...document.querySelectorAll('.actions .tool')].forEach(src => {
       if (src.classList.contains('pdf-only') && !document.body.classList.contains('pdf-open')) return;
       if (!src.classList.contains('pdf-only') && document.body.classList.contains('pdf-open')
           && ['newLineBtn', 'sheetsBtn', 'graphBtn', 'clearBtn'].includes(src.id)) return;
@@ -1079,6 +1080,11 @@ customElements.whenDefined('math-field').then(() => {
   });
 
   document.getElementById('printBtn').addEventListener('click', printPage);
+
+  // Appearance holds theme and colors, so those controls are not in the toolbar
+  document.getElementById('appearanceBtn').addEventListener('click', () => {
+    document.getElementById('lookBox').showModal();
+  });
 });
 
 // --- Extras ---
