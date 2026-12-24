@@ -146,19 +146,33 @@ let clipId = 0;
 
 // Build one graph as an SVG string: grid, curves, shading, then points.
 // R is the largest value shown on each axis; at() converts math units to pixels.
-function drawGraph({ eq, pts, join, dotted }) {
+function drawGraph({ eq, pts, join, dotted, view }) {
   const P = parsePoints(pts);
   const R = Math.ceil(Math.max(10, ...P.flat().map(v => Math.abs(v) * 1.1)));
-  const at = v => 200 + v * 190 / R;
-  const step = R <= 12 ? 1 : Math.ceil(R / 10);
-  const line = (x1, y1, x2, y2, o) => `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="currentColor" opacity="${o}"/>`;
+  const [x0, x1, y0, y1] = view || [-R, R, -R, R];          // the part of the plane shown
+  const atX = x => 10 + (x - x0) * 380 / (x1 - x0);         // math units to pixels
+  const atY = y => 390 - (y - y0) * 380 / (y1 - y0);
+  const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+  const safe = t => t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  const line = (a, b, c, d, o) => `<line x1="${a}" y1="${b}" x2="${c}" y2="${d}" stroke="currentColor" opacity="${o}"/>`;
+  // grid spacing of 1, 2 or 5 (times a power of ten), about 20 squares across
+  const spacing = span => { const p = 10 ** Math.floor(Math.log10(span / 20)); return p * [1, 2, 5, 10].find(m => p * m >= span / 20); };
+  const axisX = atX(clamp(0, x0, x1)), axisY = atY(clamp(0, y0, y1));
   let g = '';
-  for (let v = -Math.floor(R / step) * step; v <= R; v += step) {
-    g += line(at(v), 10, at(v), 390, 0.15) + line(10, at(-v), 390, at(-v), 0.15);
-    if (v && v % (step * 2) === 0) g += `<text x="${at(v)}" y="212">${v}</text><text x="190" y="${at(-v) + 4}">${v}</text>`;
+  const sx = spacing(x1 - x0), sy = spacing(y1 - y0);
+  for (let i = Math.ceil(x0 / sx); i <= x1 / sx; i++) {
+    const v = +(i * sx).toPrecision(10);
+    g += line(atX(v), 10, atX(v), 390, 0.15);
+    if (v && i % 2 === 0) g += `<text x="${atX(v)}" y="${Math.min(axisY + 12, 399)}">${v}</text>`;
   }
-  g += line(200, 10, 200, 390, 0.8) + line(10, 200, 390, 200, 0.8);
-  const areas = [], colors = ['#2563eb', '#16a34a', '#9333ea', '#ea580c'];
+  for (let i = Math.ceil(y0 / sy); i <= y1 / sy; i++) {
+    const v = +(i * sy).toPrecision(10);
+    g += line(10, atY(v), 390, atY(v), 0.15);
+    if (v && i % 2 === 0) g += `<text x="${Math.max(axisX - 10, 10)}" y="${atY(v) + 4}">${v}</text>`;
+  }
+  g += line(axisX, 10, axisX, 390, 0.8) + line(10, axisY, 390, axisY, 0.8);
+
+  const areas = [], labels = [], colors = ['#2563eb', '#16a34a', '#9333ea', '#ea580c'];
   parts(eq).forEach((one, n) => {
     const { v, op, rhs } = split(one);
     const color = colors[n % colors.length];
@@ -167,40 +181,54 @@ function drawGraph({ eq, pts, join, dotted }) {
     const dash = dotted || op === '<' || op === '>' ? ' stroke-dasharray="7 5"' : '';
     const stroke = d => `<path d="${d}" fill="none" stroke="${color}" stroke-width="2"${dash}/>`;
     const fill = d => { areas.push(d); return `<path d="${d}" fill="${color}" opacity="0.12"/>`; };
+    // the equation written next to its curve, so it reads in black and white too
+    const label = (x, y) => labels.push(`<text x="${clamp(x, 60, 340)}" y="${clamp(y, 20, 385)}" fill="${color}" font-size="12" font-weight="bold" stroke="#fff" stroke-width="3" paint-order="stroke">${safe(one)}</text>`);
     if (v === 'x') {                       // vertical line such as x > 3
       const k = f(NaN);
-      if (Math.abs(k) <= R) {
-        if (shade) g += fill(`M${at(k)} 10H${above ? 390 : 10}V390H${at(k)}Z`);
-        g += stroke(`M${at(k)} 10V390`);
+      if (k >= x0 && k <= x1) {
+        if (shade) g += fill(`M${atX(k)} 10H${above ? 390 : 10}V390H${atX(k)}Z`);
+        g += stroke(`M${atX(k)} 10V390`);
+        label(atX(k), 30 + n * 16);
       }
-    } else {
-      const clamp = y => Math.max(-R, Math.min(R, y));
-      let d = '', area = '', prev = null;
-      for (let i = 0; i <= 1520; i++) {
-        const x = -R + i * R / 760, y = f(x);
-        if (!Number.isFinite(y) || (prev !== null && Math.abs(y - prev) > R)) { prev = null; if (!Number.isFinite(y)) continue; }
-        if (shade && prev !== null) {      // one thin strip at a time
-          const x0 = at(x - R / 760), edge = above ? 10 : 390;
-          area += `M${x0} ${at(-clamp(prev))}L${at(x)} ${at(-clamp(y))}V${edge}H${x0}Z`;
-        }
-        if (Math.abs(y) <= R) d += (prev !== null && Math.abs(prev) <= R ? 'L' : 'M') + at(x).toFixed(1) + ' ' + at(-y).toFixed(1);
-        prev = y;
-      }
-      if (shade) g += fill(area);
-      g += stroke(d);
+      return;
     }
+    let d = '', area = '', prev = null;
+    const seen = [];                       // points on screen, used to place the label
+    const dx = (x1 - x0) / 1520;
+    for (let i = 0; i <= 1520; i++) {
+      const x = x0 + i * dx, y = f(x);
+      if (!Number.isFinite(y)) { prev = null; continue; }
+      if (prev !== null && Math.abs(y - prev) > (y1 - y0) / 2) prev = null;   // do not join across a break
+      if (shade && prev !== null) {        // one thin strip at a time
+        const left = atX(x - dx), edge = above ? 10 : 390;
+        area += `M${left} ${atY(clamp(prev, y0, y1))}L${atX(x)} ${atY(clamp(y, y0, y1))}V${edge}H${left}Z`;
+      }
+      if (y >= y0 && y <= y1) {
+        d += (prev !== null && prev >= y0 && prev <= y1 ? 'L' : 'M') + atX(x).toFixed(1) + ' ' + atY(y).toFixed(1);
+        seen.push([atX(x), atY(y)]);
+      }
+      prev = y;
+    }
+    if (shade) g += fill(area);
+    g += stroke(d);
+    if (seen.length) { const [lx, ly] = seen[Math.floor((seen.length - 1) * [0.9, 0.25, 0.65, 0.45][n % 4])]; label(lx, ly - 6); }
   });
+
   if (areas.length > 1) {          // solution of the system: inside every shaded area
     let overlap = '<rect x="10" y="10" width="380" height="380" fill="#f59e0b" opacity="0.55"/>';
-    areas.forEach(d => {
+    areas.forEach(a => {
       const id = 'clip' + (++clipId);
-      overlap = `<clipPath id="${id}"><path d="${d}"/></clipPath><g clip-path="url(#${id})">${overlap}</g>`;
+      overlap = `<clipPath id="${id}"><path d="${a}"/></clipPath><g clip-path="url(#${id})">${overlap}</g>`;
     });
     g += overlap;
   }
-  if (join && P.length > 1) g += `<polyline points="${P.map(([x, y]) => at(x) + ',' + at(-y)).join(' ')}" fill="none" stroke="#dc2626" stroke-width="2"${dotted ? ' stroke-dasharray="7 5"' : ''}/>`;
-  P.forEach(([x, y]) => g += `<circle cx="${at(x)}" cy="${at(-y)}" r="4" fill="#dc2626"/><text x="${at(x) + 6}" y="${at(-y) - 7}">(${x}, ${y})</text>`);
-  return `<svg viewBox="0 0 400 400" font-size="10" fill="currentColor" text-anchor="middle">${g}</svg>`;
+  const inside = P.filter(([x, y]) => x >= x0 && x <= x1 && y >= y0 && y <= y1);
+  if (join && P.length > 1) {
+    const id = 'clip' + (++clipId);
+    g += `<clipPath id="${id}"><rect x="10" y="10" width="380" height="380"/></clipPath><polyline clip-path="url(#${id})" points="${P.map(([x, y]) => atX(x) + ',' + atY(y)).join(' ')}" fill="none" stroke="#dc2626" stroke-width="2"${dotted ? ' stroke-dasharray="7 5"' : ''}/>`;
+  }
+  inside.forEach(([x, y]) => g += `<circle cx="${atX(x)}" cy="${atY(y)}" r="4" fill="#dc2626"/><text x="${atX(x) + 6}" y="${atY(y) - 7}">(${x}, ${y})</text>`);
+  return `<svg viewBox="0 0 400 400" font-size="10" fill="currentColor" text-anchor="middle">${g}${labels.join('')}</svg>`;
 }
 
 let graphs = [];             // each has "after": how many lines come before it
@@ -244,13 +272,21 @@ document.getElementById('plotBtn').addEventListener('click', () => {
   const g = { eq: document.getElementById('eqIn').value, pts: document.getElementById('ptsIn').value,
               join: document.getElementById('joinIn').checked,
               dotted: document.getElementById('dotIn').checked };
+  // optional zoom: blank boxes keep the usual -10 to 10
+  const typed = ['x0', 'x1', 'y0', 'y1'].map(id => document.getElementById(id).value.trim());
+  if (typed.some(v => v !== '')) {
+    const view = typed.map((v, i) => v === '' ? (i % 2 ? 10 : -10) : Number(v));
+    if (!(view[0] < view[1] && view[2] < view[3])) { alert('In each range, the first number must be smaller'); return; }
+    g.view = view;
+  }
   if (!g.eq.trim() && !parsePoints(g.pts).length) { alert('Type an equation, or points like (1,2) (2,2)'); return; }
   try { parts(g.eq).forEach(one => parse(split(one).rhs)); }
   catch (e) { alert('Could not read that equation. Try something like y = 2x + 1'); return; }
   // put the graph under the current line and carry on below it
   readGraphs();
   const at = lines().indexOf(active);
-  g.after = at < 0 ? lines().length : at + 1;
+  // on an empty line the graph goes above it, so no blank gap is left
+  g.after = at < 0 ? lines().length : at + (lines()[at].value === '' ? 0 : 1);
   graphs.push(g);
   graphs.sort((a, b) => a.after - b.after);
   announce(describe(g) + ' added');
