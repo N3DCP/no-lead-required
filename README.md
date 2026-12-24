@@ -16,7 +16,8 @@ Created by Lucas Moeller with the assistance of generative AI.
 - Type math on top of a PDF worksheet, with Undo/Redo for those answers and graphs
 - Multiple saved worksheets, Undo/Redo and `.nlr` backup files
 - Print to PDF, then email the work from your own email app
-- Your own keyboard shortcuts (works with Stream Deck hotkeys)
+- Your own keyboard shortcuts
+- Optional Stream Deck profiles with the same tabs as the math keyboard
 - Screen reader names, keyboard access to the math keyboard, and phone layouts, including a More list for Print and Email
 
 ![The Worksheets dialog for opening, naming, and backing up saved worksheets](docs/screenshots/worksheets-dialog.png)
@@ -38,6 +39,12 @@ After that first online open, the installed desktop app works without internet, 
 - **PDF:** choose Open PDF, click where you want to answer, then Print / PDF. A PDF is a worksheet in PDF format, with the same tools as a typed worksheet. The header stays, so name, class, date, and the PDF name can still be set. New line adds an answer. Clear removes that PDF's answers and graphs, and Undo can bring them back. Copy copies the PDF answers. Undo and Redo cover PDF answers and graphs. Worksheets stays available while it is open, including in More on a phone. The PDF is listed with the other worksheets, and it can be opened again from Worksheets without choosing the file.
 - **Email:** enter the professor's address and choose Email PDF. On Chrome, Edge, and Safari, your email app opens with the PDF attached. The address is copied so you can paste it. Other browsers save the PDF and open a draft.
 - **Appearance:** theme, background color, and worksheet color.
+- **Stream Deck (optional):** the worksheet, math keyboard, PDF answers, and shortcuts work with no Stream Deck installed and with no profile loaded. If you have a Stream Deck, you can load a profile from the `stream-deck` folder. The profiles are an optional download beside the app. The page does not install Stream Deck software, a plugin, or the profile.
+  1. Download `stream-deck/No-Lead-Required-15-key.streamDeckProfile` for a 15-key Stream Deck, or `stream-deck/No-Lead-Required-XL.streamDeckProfile` for a Stream Deck XL.
+  2. In the Stream Deck app, open Profiles, then Import, and choose that file. You can also double-click the file.
+  3. Open the imported profile. The first page shows the same tabs as the math keyboard: Algebra, Calculus, 123, abc, and Greek. Each later page keeps those tabs on the bottom row.
+  4. Click a math line or a PDF answer, then press a key. The key types that symbol into the selected box. Leave the built-in shortcuts unchanged, because the profile sends those keys.
+  If a tab has more keys than the deck, use Next and Prev on that tab. A regular keyboard and the on-screen math keyboard still work if the profile is not loaded.
 - **Backups:** Worksheets, then Download backup file. The file includes a checksum, the PDF files that were opened, and their answers and graphs. If a backup is damaged, restore keeps every worksheet, PDF file, PDF answer, PDF graph, shortcut, and setting that can still be read, and says what was skipped. Worksheets already saved stay. Restore puts those PDFs back and opens them with the saved answers and graphs. If a saved worksheet cannot be read, the previous good copy opens when there is one.
 
 ## Running it
@@ -64,6 +71,7 @@ Work is saved only in your browser. Worksheet text stays in the browser's small 
 - `shortcuts.js`: custom key bindings
 - `email.js`: makes the PDF and opens your email
 - `sw.js`: offline support
+- `stream-deck/`: optional Stream Deck profiles. The website does not load these files.
 - `vendor/`: MathLive, PDF.js, and the page drawing used for email PDFs
 
 ## Known limits
