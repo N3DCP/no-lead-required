@@ -48,7 +48,8 @@
     return mathCss;
   }
 
-  // Load the page-drawing library only when Email is used
+  // Load the page-drawing library only when Email is used, so a normal
+  // worksheet open does not pay for html2canvas.
   function loadDrawer() {
     if (window.html2canvas) return Promise.resolve();
     return new Promise((resolve, reject) => {
@@ -103,6 +104,7 @@
       backgroundColor: '#ffffff',
       scale: 2,
       logging: false,
+      // Ask for CORS on images so a copied canvas can still be read
       useCORS: true
     });
   }
@@ -181,6 +183,7 @@
     });
 
     push('%PDF-1.4\n');
+    // Each page uses three PDF objects: the page, its drawing commands, and its image
     const pageIds = images.map((_, i) => 3 + i * 3);
     startObj();
     push('1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n');
@@ -225,6 +228,7 @@
       if (job !== pdfJob) return;
       pdfFile = new File([pdfFromCanvases(canvases)], pdfName(), { type: 'application/pdf' });
       const share = canSharePdf(pdfFile);
+      // Sharing opens the device's own share sheet, so the draft-app menu is not needed
       mailWithRow.hidden = share;
       hint.textContent = share
         ? 'Your email app opens with this PDF attached. The professor address is copied so you can paste it.'
@@ -257,6 +261,7 @@
       outlook: `https://outlook.live.com/mail/0/deeplink/compose?to=${who}&subject=${su}&body=${body}`
     };
     if (links[mailWith.value]) window.open(links[mailWith.value], '_blank', 'noopener');
+    // encodeURIComponent turns @ into %40. Some mail apps need a real @ in a mailto link.
     else location.href = `mailto:${who.replace('%40', '@')}?subject=${su}&body=${body}`;
   }
 

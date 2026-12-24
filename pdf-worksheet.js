@@ -55,10 +55,12 @@
     f.value = value;
     place(f, x, y);
     f.setAttribute('aria-label', 'Answer on page ' + page.dataset.page + '. Alt plus arrow keys moves it.');
+    // Naming lives in script.js. The guard keeps a PDF box from failing if that name is missing.
     if (typeof nameMathField === 'function') nameMathField(f);
     f.addEventListener('focusin', () => {
       releaseSheetFields();
       active = f;
+      // Naming lives in script.js. Keep the guard in case that name is missing.
       if (typeof nameMathField === 'function') nameMathField(f);
       // Mouse keys type through the keyboard connection, which drops when focus moves
       if (window.mathVirtualKeyboard?.visible) window.mathVirtualKeyboard.connect();
@@ -129,6 +131,7 @@
     const doc = await pdfjs.getDocument({
       data: await file.arrayBuffer(),
       standardFontDataUrl: PDFJS + 'standard_fonts/',
+      // Vendor character maps are packed .bcmap files
       cMapUrl: PDFJS + 'cmaps/', cMapPacked: true
     }).promise;
 
@@ -161,8 +164,10 @@
     document.title = file.name.replace(/\.pdf$/i, '') + ' - ' + SITE_NAME;
     document.body.classList.add('pdf-open');
     active = null;
+    // Answers belong to this file name and size. The PDF bytes themselves are not stored.
     storeKey = KEY + '-pdf:' + file.name + ':' + file.size;
     let saved = [];
+    // Unreadable saved answers stay unused, and the PDF still opens.
     try { saved = JSON.parse(localStorage.getItem(storeKey)) || []; } catch (e) {}
     loading = true;
     saved.forEach(b => pages[b.page - 1] && addBox(pages[b.page - 1], b.x, b.y, b.value));
@@ -210,6 +215,7 @@
     reload: () => {
       if (!storeKey) return;
       let saved = [];
+      // Same silent skip as opening: a bad save should not block the open PDF
       try { saved = JSON.parse(localStorage.getItem(storeKey)) || []; } catch (e) {}
       applyBoxes(saved);
     }

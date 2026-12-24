@@ -25,7 +25,8 @@
 </head>
 <body>
 
-  <!-- The paper: header, written lines (#sheet), then graphs (#graphs) -->
+  <!-- The paper: header, then written lines and graphs together in #sheet.
+       Graphs are drawn as figures between the lines. #graphs is an empty leftover. -->
   <main class="paper" aria-label="Worksheet">
     <div class="header-line">
       <h1><input id="docTitle" aria-label="Document title" placeholder="Untitled"></h1>
@@ -36,6 +37,7 @@
 
     <div id="sheet"></div>
     <div id="graphs"></div>
+    <!-- PDF pages are drawn here while a worksheet PDF is open -->
     <div id="pdfPages"></div>
     <input type="file" id="pdfIn" accept="application/pdf" hidden>
   </main>
@@ -161,6 +163,7 @@
     </div>
   </div>
 
+  <!-- backup.js first: script.js uses sheetsAreValid, packBackup, and readBackup as globals -->
   <script src="backup.js"></script>
   <script src="script.js"></script>
   <script src="pdf-worksheet.js"></script>
