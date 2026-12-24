@@ -4,7 +4,7 @@
 // Works over https (such as GitHub Pages) or a local server.
 // A double-clicked file cannot use this service worker. That copy reads vendor/ directly.
 // Change this name when the saved files change, so browsers drop the previous offline copy.
-const CACHE = 'no-lead-v19';
+const CACHE = 'no-lead-v20';
 const FILES = [
   './',
   'index.html',

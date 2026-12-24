@@ -29,12 +29,17 @@
 
   // Current PDF graphs, including where each one sits on its page
   function snapshotGraphs() {
-    return [...holder.querySelectorAll('figure.pdf-graph')].map(fig => ({
-      ...fig.graph,
-      page: Number(fig.parentNode.dataset.page),
-      x: Number(fig.dataset.x),
-      y: Number(fig.dataset.y)
-    }));
+    return [...holder.querySelectorAll('figure.pdf-graph')].map(fig => {
+      const saved = {
+        ...fig.graph,
+        page: Number(fig.parentNode.dataset.page),
+        x: Number(fig.dataset.x),
+        y: Number(fig.dataset.y)
+      };
+      // A graph that had to shrink to fit keeps that width after close and reopen.
+      if (fig.style.width) saved.width = fig.style.width;
+      return saved;
+    });
   }
 
   // Answers and graphs together, so Undo, close, and backup keep both
@@ -69,13 +74,42 @@
     f.style.top = f.dataset.y + '%';
   }
 
-  // Keep a graph on its page. The graph is wider than an answer box, so the
-  // right and bottom edges stop sooner.
+  // Where an item sits on its page, as percentages of the page.
+  function boxOnPage(page, el) {
+    const p = page.getBoundingClientRect();
+    const r = el.getBoundingClientRect();
+    if (!p.width || !p.height) return { x: 0, y: 0, w: 0, h: 0 };
+    return {
+      x: (r.left - p.left) / p.width * 100,
+      y: (r.top - p.top) / p.height * 100,
+      w: r.width / p.width * 100,
+      h: r.height / p.height * 100
+    };
+  }
+
+  function boxesOverlap(a, b) {
+    const gap = 1;
+    return a.x < b.x + b.w + gap && a.x + a.w + gap > b.x && a.y < b.y + b.h + gap && a.y + a.h + gap > b.y;
+  }
+
+  // True when this rectangle covers an answer, or a graph including its caption and Remove button.
+  function coversWork(page, box, ignore) {
+    return [...page.querySelectorAll('math-field, figure.pdf-graph')]
+      .some(el => el !== ignore && boxesOverlap(box, boxOnPage(page, el)));
+  }
+
+  // Keep a graph on its page, including the caption and Remove button.
   function placeGraph(fig, x, y) {
-    fig.dataset.x = Math.max(0, Math.min(54, x));
-    fig.dataset.y = Math.max(0, Math.min(70, y));
-    fig.style.left = fig.dataset.x + '%';
-    fig.style.top = fig.dataset.y + '%';
+    const page = fig.parentNode;
+    fig.style.left = x + '%';
+    fig.style.top = y + '%';
+    const box = page && page.classList?.contains('page') ? boxOnPage(page, fig) : { w: 46, h: 42 };
+    const left = Math.max(0, Math.min(Math.max(0, 100 - box.w), x));
+    const top = Math.max(0, Math.min(Math.max(0, 100 - box.h), y));
+    fig.dataset.x = left;
+    fig.dataset.y = top;
+    fig.style.left = left + '%';
+    fig.style.top = top + '%';
   }
 
   // The page on screen, used when Graph is opened with no answer focused
@@ -164,16 +198,8 @@
     document.body.style.setProperty('--toolbar-h', height);
   }
 
-  // True when this rectangle covers printed words or another answer or graph.
+  // True when this rectangle covers printed words.
   function spotTaken(page, x, y, w, h) {
-    const hit = [...page.querySelectorAll('math-field, figure.pdf-graph')].some(el => {
-      const ox = Number(el.dataset.x) || 0;
-      const oy = Number(el.dataset.y) || 0;
-      const ow = el.matches('figure') ? 46 : 24;
-      const oh = el.matches('figure') ? 32 : 6;
-      return x < ox + ow && x + w > ox && y < oy + oh && y + h > oy;
-    });
-    if (hit) return true;
     const canvas = page.querySelector('canvas');
     if (!canvas) return false;
     try {
@@ -195,9 +221,13 @@
   }
 
   // Pick a clear place for a new answer. Prefer just below the box Enter came from.
+  // The reserved space is wide enough for a short equation, and it stays off
+  // answers, graphs, captions, Remove buttons, and the printed words.
   function clearSpot(page, after) {
     const w = 24, h = 6;
-    const fits = (x, y) => x >= 2 && y >= 2 && x + w <= 98 && y + h <= 96 && !spotTaken(page, x, y, w, h);
+    const fits = (x, y) => x >= 2 && y >= 2 && x + w <= 98 && y + h <= 96
+      && !coversWork(page, { x, y, w, h })
+      && !spotTaken(page, x, y, w, h);
     if (after) {
       const x = Math.min(74, Math.max(2, Number(after.dataset.x) || 8));
       const y = Math.min(90, (Number(after.dataset.y) || 0) + 7);
@@ -205,9 +235,14 @@
     }
     // Stay off a row that already has assignment text, so the box does not sit on the words.
     const rowHasInk = y => spotTaken(page, 4, y, 90, h);
-    for (let y = 8; y <= 90; y += 3) {
+    for (let y = 8; y <= 90; y += 2) {
       if (rowHasInk(y)) continue;
-      for (let x = 8; x <= 70; x += 6) {
+      for (let x = 4; x <= 74; x += 3) {
+        if (fits(x, y)) return { x, y };
+      }
+    }
+    for (let y = 8; y <= 90; y += 2) {
+      for (let x = 4; x <= 74; x += 3) {
         if (fits(x, y)) return { x, y };
       }
     }
@@ -247,6 +282,7 @@
       dotted: !!spec.dotted
     };
     if (Array.isArray(spec.view)) g.view = spec.view;
+    if (spec.width) g.width = spec.width;
     let svg;
     try { svg = drawGraph(g); }
     catch (e) { return null; }
@@ -261,6 +297,8 @@
     fig.setAttribute('aria-label', describe(g) + ' on page ' + page.dataset.page + '. Drag, or Alt plus arrow keys, to move it.');
     fig.querySelector('button').setAttribute('aria-label', 'Remove ' + describe(g));
     fig.graph = g;
+    if (g.width) fig.style.width = g.width;
+    page.appendChild(fig);
     placeGraph(fig, Number(x) || 0, Number(y) || 0);
     fig.querySelector('button').addEventListener('click', e => {
       e.stopPropagation();
@@ -308,8 +346,39 @@
       e.stopPropagation();
       saveBoxes();
     });
-    page.appendChild(fig);
     return fig;
+  }
+
+  // Put a new graph where its picture, caption, and Remove button stay clear
+  // of other answers and graphs. If the usual size will not fit, use a narrower graph.
+  function settleGraph(fig, preferX, preferY) {
+    const page = fig.parentNode;
+    const tryAt = (x, y) => {
+      fig.style.left = x + '%';
+      fig.style.top = y + '%';
+      const box = boxOnPage(page, fig);
+      if (box.w <= 0 || box.h <= 0) return false;
+      if (box.x < 0.5 || box.y < 0.5 || box.x + box.w > 99.5 || box.y + box.h > 99.5) return false;
+      if (coversWork(page, box, fig) || spotTaken(page, box.x, box.y, box.w, box.h)) return false;
+      placeGraph(fig, box.x, box.y);
+      return true;
+    };
+    const scan = () => {
+      if (tryAt(preferX, preferY)) return true;
+      for (let y = 2; y <= 80; y += 2) {
+        for (let x = 2; x <= 70; x += 2) {
+          if (tryAt(x, y)) return true;
+        }
+      }
+      return false;
+    };
+    if (scan()) return;
+    for (let width = 42; width >= 30; width -= 2) {
+      fig.style.width = width + '%';
+      fig.graph.width = width + '%';
+      if (scan()) return;
+    }
+    placeGraph(fig, preferX, preferY);
   }
 
   // Add a graph from the Graph window. It sits near the focused answer when there is one.
@@ -321,6 +390,7 @@
     const y = field ? Number(field.dataset.y) + 8 : 28;
     const fig = mountGraph(page, x, y, spec);
     if (fig) {
+      settleGraph(fig, x, y);
       saveBoxes();
       fig.focus();
       fig.scrollIntoView({ block: 'nearest' });

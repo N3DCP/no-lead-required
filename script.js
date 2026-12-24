@@ -1491,6 +1491,7 @@ customElements.whenDefined('math-field').then(() => {
         }).map(g => {
           const kept = { page: g.page, x: g.x, y: g.y, eq: String(g.eq || ''), pts: String(g.pts || ''),
             join: !!g.join, dotted: !!g.dotted };
+          if (typeof g.width === 'string' && /^\d+(\.\d+)?%$/.test(g.width)) kept.width = g.width;
           if (Array.isArray(g.view) && g.view.length === 4 && g.view.every(n => Number.isFinite(Number(n)))) {
             kept.view = g.view.map(Number);
           }
