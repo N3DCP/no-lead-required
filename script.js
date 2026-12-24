@@ -1152,7 +1152,13 @@ customElements.whenDefined('math-field').then(() => {
           if (document.activeElement !== heading) heading.value = pdfTitle(rec && rec.name);
         }).catch(() => {});
       });
-      document.addEventListener('nlr-pdf-changed', () => save());
+      document.addEventListener('nlr-pdf-changed', () => {
+        // The PDF save already wrote the answers. Only schedule the Undo step,
+        // so this event does not save the PDF again and loop.
+        if (restoring) return;
+        clearTimeout(saveTimer);
+        saveTimer = setTimeout(() => { saveTimer = null; commit(); }, 400);
+      });
       const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
       let db = null;
       let rawSheets = null;

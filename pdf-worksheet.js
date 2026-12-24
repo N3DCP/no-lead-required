@@ -155,15 +155,73 @@
     return f;
   }
 
+  // Measure the toolbar so the PDF sheet can stop above it.
+  function fitPdfChrome() {
+    const bar = document.querySelector('.toolbar');
+    if (!bar || !document.body.classList.contains('pdf-open')) return;
+    const height = bar.offsetHeight + 'px';
+    if (document.body.style.getPropertyValue('--toolbar-h') === height) return;
+    document.body.style.setProperty('--toolbar-h', height);
+  }
+
+  // True when this rectangle covers printed words or another answer or graph.
+  function spotTaken(page, x, y, w, h) {
+    const hit = [...page.querySelectorAll('math-field, figure.pdf-graph')].some(el => {
+      const ox = Number(el.dataset.x) || 0;
+      const oy = Number(el.dataset.y) || 0;
+      const ow = el.matches('figure') ? 46 : 24;
+      const oh = el.matches('figure') ? 32 : 6;
+      return x < ox + ow && x + w > ox && y < oy + oh && y + h > oy;
+    });
+    if (hit) return true;
+    const canvas = page.querySelector('canvas');
+    if (!canvas) return false;
+    try {
+      const sx = Math.max(0, Math.floor(x / 100 * canvas.width));
+      const sy = Math.max(0, Math.floor(y / 100 * canvas.height));
+      const sw = Math.max(1, Math.min(canvas.width - sx, Math.ceil(w / 100 * canvas.width)));
+      const sh = Math.max(1, Math.min(canvas.height - sy, Math.ceil(h / 100 * canvas.height)));
+      const data = canvas.getContext('2d').getImageData(sx, sy, sw, sh).data;
+      let ink = 0, seen = 0;
+      // Step across the sample so a large page stays quick to scan.
+      for (let i = 0; i < data.length; i += 16) {
+        seen++;
+        if (data[i] < 245 || data[i + 1] < 245 || data[i + 2] < 245) ink++;
+      }
+      return seen > 0 && ink / seen > 0.012;
+    } catch (e) {
+      return false;
+    }
+  }
+
+  // Pick a clear place for a new answer. Prefer just below the box Enter came from.
+  function clearSpot(page, after) {
+    const w = 24, h = 6;
+    const fits = (x, y) => x >= 2 && y >= 2 && x + w <= 98 && y + h <= 96 && !spotTaken(page, x, y, w, h);
+    if (after) {
+      const x = Math.min(74, Math.max(2, Number(after.dataset.x) || 8));
+      const y = Math.min(90, (Number(after.dataset.y) || 0) + 7);
+      if (fits(x, y)) return { x, y };
+    }
+    // Stay off a row that already has assignment text, so the box does not sit on the words.
+    const rowHasInk = y => spotTaken(page, 4, y, 90, h);
+    for (let y = 8; y <= 90; y += 3) {
+      if (rowHasInk(y)) continue;
+      for (let x = 8; x <= 70; x += 6) {
+        if (fits(x, y)) return { x, y };
+      }
+    }
+    return { x: 8, y: 84 };
+  }
+
   // Add an answer on the page on screen. New line and Enter use this while a PDF is open.
   function addAnswer(after) {
     const page = (after && after.parentNode && after.parentNode.classList?.contains('page'))
       ? after.parentNode
       : visiblePage();
     if (!page) return null;
-    const x = after ? Number(after.dataset.x) : 40;
-    const y = after ? Number(after.dataset.y) + 6 : -page.getBoundingClientRect().top / page.clientHeight * 100 + 10;
-    const box = addBox(page, x, y);
+    const spot = clearSpot(page, after);
+    const box = addBox(page, spot.x, spot.y);
     go(box);
     saveBoxes();
     announce('Answer box added');
@@ -418,6 +476,7 @@
     if (!document.body.classList.contains('pdf-open')) sheetTitle = document.title;
     document.title = file.name.replace(/\.pdf$/i, '') + ' - ' + SITE_NAME;
     document.body.classList.add('pdf-open');
+    fitPdfChrome();
     const heading = document.getElementById('docTitle');
     if (heading) heading.value = file.name.replace(/\.pdf$/i, '') || 'PDF worksheet';
     active = null;
@@ -452,8 +511,11 @@
     catch (e) { console.error(e); alert('Could not open that PDF'); }
   });
 
-  // For keyboard users: add a box near the top of the page on screen
+  // Add box and New line put the answer in a clear place on the page
   document.getElementById('addBoxBtn').addEventListener('click', () => { addAnswer(); });
+  // The toolbar grows when the math keyboard opens, so measure it again.
+  window.addEventListener('resize', fitPdfChrome);
+  new ResizeObserver(fitPdfChrome).observe(document.querySelector('.toolbar'));
 
   // Save the answers and graphs, then return to the typed worksheet. Switching worksheets uses this too.
   function closePdf() {
