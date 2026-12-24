@@ -1,8 +1,8 @@
 // --- Offline support ---
 // Saves the site, including the math and PDF libraries stored in vendor/,
 // so the page can open without internet after the browser has saved it.
-// Works over https (such as GitHub Pages) or a local server. A double-clicked
-// file cannot use this service worker, and browsers block PDF loading there.
+// Works over https (such as GitHub Pages) or a local server.
+// A double-clicked file cannot use this service worker. That copy reads vendor/ directly.
 const CACHE = 'no-lead-v5';
 const FILES = [
   './',

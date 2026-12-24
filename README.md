@@ -42,9 +42,7 @@ MathLive and PDF.js are stored in `vendor/`, so the page does not download them 
 MathLive and PDF.js are included, so the page does not need an internet connection to load them.
 
 On the hosted https site, in the installed desktop app, or in a copy opened through a local server, open the page once. The browser saves it. After that the worksheet, math typing, graphs, and PDF opening work with no internet.
-To open a downloaded copy, run a local server in this folder, for example `python3 -m http.server 8765`, then visit `http://localhost:8765`. That local server does not need internet.
-
-Opening `index.html` by double-clicking it cannot open PDFs, because browsers block that file load. Use the hosted site or a local server.
+A downloaded copy can also be opened by double-clicking `index.html`. Keep the `vendor` folder beside it. Math typing and PDF worksheets then work with no internet.
 To host it, turn on GitHub Pages in the repository settings.
 
 ## Your data
@@ -61,7 +59,7 @@ Work is saved only in your browser. Clearing browser data erases it, so download
 
 ## Known limits
 - The PDF file itself is not stored in the browser or in backup files. Reopen the same PDF to see saved answers.
-- A double-clicked `index.html` cannot open PDFs. Offline use needs the hosted https site or a local server.
+- Opening the page by double-clicking `index.html` does not use the browser's saved offline copy. Keep the `vendor` folder beside the page.
 - Sending email is not automatic: you attach the PDF yourself.
 
 ## Contributing

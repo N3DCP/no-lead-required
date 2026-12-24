@@ -95,10 +95,37 @@
     loading = false;
   }
 
+  // Load one classic script. Used when the page was opened as a file,
+  // because browsers block module imports from a file URL.
+  function loadScript(src) {
+    return new Promise((resolve, reject) => {
+      const script = document.createElement('script');
+      script.src = src;
+      script.onload = resolve;
+      script.onerror = () => reject(new Error('Could not load ' + src));
+      document.head.appendChild(script);
+    });
+  }
+
+  // A double-clicked page cannot import PDF.js modules or fetch font files.
+  // Load the classic builds and the packed fonts instead.
+  async function loadPdfLibrary() {
+    if (location.protocol !== 'file:') {
+      const pdfjs = await import(PDFJS + 'build/pdf.min.mjs');
+      pdfjs.GlobalWorkerOptions.workerSrc = PDFJS + 'build/pdf.worker.min.mjs';
+      return pdfjs;
+    }
+    if (!globalThis.pdfjsLib) {
+      await loadScript(PDFJS + 'build/file-data.js');
+      await loadScript(PDFJS + 'build/pdf.worker.file.js');
+      await loadScript(PDFJS + 'build/pdf.file.js');
+    }
+    return globalThis.pdfjsLib;
+  }
+
   // Draw each page, then bring back saved answers
   async function openPdf(file) {
-    const pdfjs = await import(PDFJS + 'build/pdf.min.mjs');
-    pdfjs.GlobalWorkerOptions.workerSrc = PDFJS + 'build/pdf.worker.min.mjs';
+    const pdfjs = await loadPdfLibrary();
     const doc = await pdfjs.getDocument({
       data: await file.arrayBuffer(),
       standardFontDataUrl: PDFJS + 'standard_fonts/',
