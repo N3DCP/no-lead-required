@@ -69,6 +69,9 @@ function nameMathField(field) {
     const all = lines();
     const n = all.indexOf(field) + 1;
     label = 'Math line ' + n + ' of ' + all.length + (field.mode === 'text' ? ', text' : '');
+    // Include the spoken math so a blank fraction is not read as LaTeX source
+    const spoken = spokenMath(field);
+    if (spoken) label += ', ' + spoken;
   }
   if (!label) return;
   field.setAttribute('aria-label', label);
@@ -339,7 +342,11 @@ function showGraphs() {
     svg.setAttribute('role', 'img');
     svg.setAttribute('aria-label', describe(g));
     fig.querySelector('button').setAttribute('aria-label', 'Remove ' + describe(g));
-    fig.querySelector('button').onclick = () => { readGraphs(); graphs.splice(i, 1); showGraphs(); };
+    fig.querySelector('button').onclick = () => {
+      const gone = describe(g);
+      readGraphs(); graphs.splice(i, 1); showGraphs();
+      announce(gone + ' removed');
+    };
     fig.graph = g;
     sheet.insertBefore(fig, all[g.after ?? all.length] || null);
   });
@@ -403,11 +410,19 @@ document.getElementById('plotBtn').addEventListener('click', () => {
   setTimeout(() => go(lines()[g.after]), 0);
 });
 
+// Spoken form of a math line, such as "x squared plus 1"
+function spokenMath(field) {
+  if (!field || typeof field.getValue !== 'function') return '';
+  try { return String(field.getValue('spoken-text') || '').replace(/\s+/g, ' ').trim(); }
+  catch (e) { return ''; }
+}
+
 // Speak a message to screen reader users
 function announce(message) {
   const box = document.getElementById('say');
   box.textContent = '';
-  setTimeout(() => box.textContent = message, 50);
+  // Wait a moment so the live region change is noticed even if focus also moves
+  setTimeout(() => { box.textContent = message; }, 80);
 }
 
 // Text version of a graph, for its caption and screen readers
@@ -445,7 +460,11 @@ function addLine(after, value = '') {
     // Mouse keys type through the keyboard connection, which drops when focus moves
     if (window.mathVirtualKeyboard?.visible) window.mathVirtualKeyboard.connect();
   });
-  f.addEventListener('input', save);
+  f.addEventListener('input', () => {
+    // Keep the spoken name in step with the math that was just typed
+    nameMathField(f);
+    save();
+  });
 
   // Add row on a long-division template inserts a full step, even if the cursor is inside a cell
   const run = f.executeCommand.bind(f);
@@ -553,6 +572,95 @@ customElements.whenDefined('math-field').then(() => {
   document.querySelector('.toolbar').addEventListener('pointerdown', e => {
     if (!e.target.closest('.swatch')) e.preventDefault();
   });
+
+  // MathLive Tab jumps from one math line to the next and skips a graph in between.
+  // Stop on the graph's Remove button. Tab can leave a line before the caret is at the end,
+  // and MathLive can move focus again after the button, so check once more after the key.
+  let tabFromField = null;
+  let tabFromShift = false;
+  let tabSerial = 0;
+  function graphBeside(field, shift) {
+    const beside = shift ? field.previousElementSibling : field.nextElementSibling;
+    if (!beside?.matches?.('figure')) return null;
+    return beside.querySelector('.graph-remove');
+  }
+  function parkOnSkippedGraph() {
+    const field = tabFromField;
+    const shift = tabFromShift;
+    if (!field?.isConnected) return;
+    const btn = graphBeside(field, shift);
+    if (!btn) return;
+    const active = document.activeElement;
+    if (active === btn || btn.contains(active)) return;
+    // Focus left this line for another math line, so the graph was skipped
+    if (active?.tagName === 'MATH-FIELD' && active.parentNode === sheet && active !== field) btn.focus();
+  }
+  document.addEventListener('keydown', e => {
+    if (e.key !== 'Tab' || window.mathVirtualKeyboard?.visible) return;
+    if (document.querySelector('dialog[open]')) return;
+    const path = e.composedPath?.() || [];
+    const field = path.find(node => node.tagName === 'MATH-FIELD');
+    if (!field || field.parentNode !== sheet) return;
+    tabFromField = field;
+    tabFromShift = e.shiftKey;
+    tabSerial += 1;
+    // Only take Tab when the caret is already at the edge the key would leave from
+    if (!e.shiftKey && field.position !== field.lastOffset) return;
+    if (e.shiftKey && field.position !== 0) return;
+    const btn = graphBeside(field, e.shiftKey);
+    if (!btn) return;
+    e.preventDefault();
+    e.stopPropagation();
+    tabFromField = null;
+    btn.focus();
+  }, true);
+  document.addEventListener('keyup', e => {
+    if (e.key !== 'Tab') return;
+    const serial = tabSerial;
+    parkOnSkippedGraph();
+    // MathLive can still move focus after keyup
+    requestAnimationFrame(() => {
+      if (serial !== tabSerial) return;
+      parkOnSkippedGraph();
+    });
+    setTimeout(() => {
+      if (serial !== tabSerial) return;
+      parkOnSkippedGraph();
+      tabFromField = null;
+    }, 80);
+  }, true);
+
+  // Keep Tab inside an open dialog, and put focus back on the button that opened it
+  let dialogOpener = null;
+  document.querySelectorAll('dialog').forEach(dialog => {
+    dialog.addEventListener('keydown', e => {
+      if (e.key !== 'Tab' || !dialog.open) return;
+      const items = [...dialog.querySelectorAll('button, input, select, textarea, [href], [tabindex]:not([tabindex="-1"])')]
+        .filter(el => !el.disabled && el.tabIndex >= 0 && el.getClientRects().length);
+      if (!items.length) return;
+      const first = items[0];
+      const last = items[items.length - 1];
+      if (e.shiftKey && document.activeElement === first) {
+        e.preventDefault();
+        last.focus();
+      } else if (!e.shiftKey && document.activeElement === last) {
+        e.preventDefault();
+        first.focus();
+      }
+    });
+    dialog.addEventListener('close', () => {
+      // Leave focus alone when the page already moved it, such as onto a new line after Draw graph
+      const active = document.activeElement;
+      const lost = !active || active === document.body || dialog.contains(active);
+      if (lost && dialogOpener && document.contains(dialogOpener)) dialogOpener.focus();
+      dialogOpener = null;
+    });
+  });
+  const openDialog = HTMLDialogElement.prototype.showModal;
+  HTMLDialogElement.prototype.showModal = function () {
+    dialogOpener = document.activeElement;
+    return openDialog.call(this);
+  };
 
   // One keyboard: our math tabs, then MathLive's numbers, letters and Greek
   const P = '\\placeholder{}';
@@ -684,9 +792,10 @@ customElements.whenDefined('math-field').then(() => {
     syncTextBtn();
     announce(active.mode === 'text' ? 'Text mode' : 'Math mode');
   });
+  // Capture, because MathLive keeps focusin from bubbling to the document
   document.addEventListener('focusin', e => {
     if (e.target?.tagName === 'MATH-FIELD' || e.target?.closest?.('math-field')) syncTextBtn();
-  });
+  }, true);
 
   ['nameIn', 'classIn'].forEach(id => {
     const box = document.getElementById(id);
@@ -836,7 +945,9 @@ customElements.whenDefined('math-field').then(() => {
     }
     // Send the command to the math line. The keyboard ignores commands after a key takes focus.
     if (command && field) field.executeCommand(command);
-    announce(label);
+    // Speak the key and the math now on the line, because the line itself may still show LaTeX
+    const spoken = field ? spokenMath(field) : '';
+    announce(spoken ? label + '. ' + spoken : label);
     // Stay on the key so the next symbol can be chosen without leaving the keyboard
     setTimeout(() => {
       prepareMathKeyboard();

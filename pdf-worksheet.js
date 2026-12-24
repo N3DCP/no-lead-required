@@ -149,6 +149,8 @@
       canvas.setAttribute('role', 'img');
       const words = (await pdfPage.getTextContent()).items.map(i => i.str).join(' ');
       canvas.setAttribute('aria-label', 'Page ' + n + '. ' + words);
+      // Tab can land on the page so a screen reader can read the worksheet text
+      canvas.tabIndex = 0;
       await pdfPage.render({ canvasContext: canvas.getContext('2d'), viewport }).promise;
       page.appendChild(canvas);
       canvas.addEventListener('click', e => {

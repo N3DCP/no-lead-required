@@ -98,6 +98,31 @@
     return copy;
   }
 
+  // html2canvas cannot read color(srgb ...) or color-mix(). Chrome reports those
+  // for the worksheet borders, and email then fails with "Could not make the PDF".
+  function rgbFromCss(value) {
+    const srgb = String(value || '').match(/color\(\s*srgb\s+([\d.]+)\s+([\d.]+)\s+([\d.]+)(?:\s*\/\s*([\d.]+))?\s*\)/i);
+    if (srgb) {
+      const r = Math.round(Number(srgb[1]) * 255);
+      const g = Math.round(Number(srgb[2]) * 255);
+      const b = Math.round(Number(srgb[3]) * 255);
+      const a = srgb[4] == null ? 1 : Number(srgb[4]);
+      return 'rgba(' + r + ', ' + g + ', ' + b + ', ' + a + ')';
+    }
+    return value;
+  }
+  function flattenExportColors(root) {
+    const props = ['color', 'backgroundColor', 'borderTopColor', 'borderRightColor',
+      'borderBottomColor', 'borderLeftColor', 'outlineColor'];
+    [root, ...root.querySelectorAll('*')].forEach(el => {
+      const cs = getComputedStyle(el);
+      props.forEach(prop => {
+        const value = cs[prop];
+        if (value && /color\(|color-mix\(/.test(value)) el.style[prop] = rgbFromCss(value);
+      });
+    });
+  }
+
   // Draw one element to a canvas, on a white page
   async function draw(element) {
     return html2canvas(element, {
@@ -143,6 +168,7 @@
           const copy = exportCopy(page);
           copy.style.width = page.offsetWidth + 'px';
           stage.appendChild(copy);
+          flattenExportColors(copy);
           pages.push(await draw(copy));
           copy.remove();
         }
@@ -152,6 +178,7 @@
       const copy = exportCopy(paper);
       copy.style.width = paper.offsetWidth + 'px';
       stage.appendChild(copy);
+      flattenExportColors(copy);
       const canvas = await draw(copy);
       return slicePages(canvas);
     } finally {
@@ -234,11 +261,14 @@
         ? 'Your email app opens with this PDF attached. The professor address is copied so you can paste it.'
         : 'This browser cannot attach the PDF by itself. The PDF downloads, then your email draft opens.';
       sendBtn.disabled = false;
+      sendBtn.removeAttribute('aria-disabled');
       sendBtn.textContent = share ? 'Email PDF' : 'Save PDF and open email';
     } catch (e) {
       console.error(e);
       if (job !== pdfJob) return;
-      sendBtn.disabled = true;
+      // Keep the button in the Tab order so a screen reader can reach the error
+      sendBtn.disabled = false;
+      sendBtn.setAttribute('aria-disabled', 'true');
       sendBtn.textContent = 'Could not make the PDF';
       setStatus('Could not make the PDF. Use Print / PDF instead.');
     }
@@ -277,6 +307,7 @@
   });
 
   sendBtn.addEventListener('click', async () => {
+    if (sendBtn.getAttribute('aria-disabled') === 'true') return;
     if (!to.value || !to.checkValidity()) {
       setStatus("Enter your professor's email address.");
       to.focus();
