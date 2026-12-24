@@ -41,7 +41,8 @@
     <div id="pdfPages"></div>
     <input type="file" id="pdfIn" accept="application/pdf" hidden>
   </main>
-  <div class="sr-only" id="say" role="status" aria-live="polite" aria-atomic="true"></div>
+  <!-- Assertive so a status is still spoken when focus also moves, such as after Draw graph -->
+  <div class="sr-only" id="say" role="status" aria-live="assertive" aria-atomic="true"></div>
 
   <!-- Pop-up windows, opened from the bottom bar -->
   <dialog id="emailBox" aria-labelledby="emailTitle">
@@ -58,7 +59,7 @@
           <option value="outlook">Outlook.com (personal)</option>
         </select>
       </label>
-      <p class="hint" id="emailStatus" role="status"></p>
+      <p class="hint" id="emailStatus" role="status" aria-live="assertive"></p>
       <button class="tool primary" type="button" id="mailStep" disabled>Preparing PDF…</button>
       <button class="tool">Close</button>
     </form>
@@ -79,16 +80,17 @@
     </form>
   </dialog>
 
-  <dialog id="sheetBox" aria-label="Worksheets">
+  <dialog id="sheetBox" aria-labelledby="sheetTitle">
     <form method="dialog">
+      <h2 id="sheetTitle">Worksheets</h2>
       <label>Open worksheet <select id="sheetPick" style="width:100%;padding:8px;margin:4px 0 12px"></select></label>
       <label>Name <input type="text" id="sheetName"></label>
       <button class="tool primary" type="button" id="newSheet">New worksheet</button>
       <button class="tool" type="button" id="deleteSheet">Delete this worksheet</button>
       <button class="tool" type="button" id="backupBtn">Download backup file</button>
       <label>Restore from backup <input type="file" id="restoreIn" accept=".nlr,.json"></label>
-      <p class="hint" id="saveStatus" role="status"></p>
-      <p class="hint" id="backupStatus" role="status"></p>
+      <p class="hint" id="saveStatus" role="status" aria-live="polite"></p>
+      <p class="hint" id="backupStatus" role="status" aria-live="assertive"></p>
       <p class="hint">A backup includes worksheets, PDF answers, shortcuts, name, class, theme and professor email. New backups carry a checksum. If a file is damaged, restore keeps every part that can still be read and says what was skipped. The PDF file itself is not in the backup. After restoring, open the same PDF again to see those answers.</p>
       <button class="tool">Close</button>
     </form>
@@ -134,10 +136,12 @@
     </form>
   </dialog>
 
-  <div class="toolbar" role="region" aria-label="Math tools">
+  <!-- No landmark role here: Orca otherwise names the bar and skips the New line button -->
+  <div class="toolbar" aria-label="Math tools">
     <div class="toolbar-inner">
       <div class="actions">
-        <div class="tool-group" role="group" aria-label="Writing">
+        <!-- No group role: Orca otherwise says Writing and skips the New line button -->
+        <div class="tool-group" aria-label="Writing">
           <button class="tool wide primary" id="newLineBtn" type="button" aria-label="New line">New line</button>
           <button class="tool wide" id="undoBtn" type="button">Undo</button>
           <button class="tool wide" id="redoBtn" type="button">Redo</button>
@@ -148,7 +152,7 @@
           <button class="tool wide pdf-only" id="addBoxBtn" type="button">Add box</button>
           <button class="tool wide pdf-only" id="closePdfBtn" type="button">Close PDF</button>
         </div>
-        <div class="tool-group" role="group" aria-label="Document">
+        <div class="tool-group" aria-label="Document">
           <button class="tool wide" id="sheetsBtn" type="button">Worksheets</button>
           <button class="tool wide" id="openPdfBtn" type="button">Open PDF</button>
           <button class="tool wide" id="printBtn" type="button">Print / PDF</button>
