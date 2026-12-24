@@ -1,7 +1,8 @@
-// --- Typing on top of a PDF worksheet ---
+// --- Typing and graphs on top of a PDF worksheet ---
 // Pages are drawn with PDF.js. Each answer is a <math-field> placed by
 // percentage, so it stays put at any screen or print size.
-// The PDF bytes are stored in IndexedDB. Answers stay in localStorage,
+// A graph is a figure on the same page, placed by percentage the same way.
+// The PDF bytes are stored in IndexedDB. Answers and graphs stay in localStorage,
 // keyed by a SHA-256 of those bytes, so restore can reopen the same file.
 (() => {
   // PDF.js 4.10.38 lives in vendor/ so opening a PDF does not need the internet.
@@ -20,13 +21,44 @@
   let loading = false;                 // true while Undo or restore is putting answers back
 
   // Current answer boxes, as plain data
-  function snapshot() {
+  function snapshotBoxes() {
     return [...holder.querySelectorAll('math-field')].map(f => ({
       page: Number(f.parentNode.dataset.page), x: Number(f.dataset.x), y: Number(f.dataset.y), value: f.value
     }));
   }
 
-  // Save the position and text of every answer box for this PDF
+  // Current PDF graphs, including where each one sits on its page
+  function snapshotGraphs() {
+    return [...holder.querySelectorAll('figure.pdf-graph')].map(fig => {
+      const saved = {
+        ...fig.graph,
+        page: Number(fig.parentNode.dataset.page),
+        x: Number(fig.dataset.x),
+        y: Number(fig.dataset.y)
+      };
+      // A graph that had to shrink to fit keeps that width after close and reopen.
+      if (fig.style.width) saved.width = fig.style.width;
+      return saved;
+    });
+  }
+
+  // Answers and graphs together, so Undo, close, and backup keep both
+  function snapshot() {
+    return { boxes: snapshotBoxes(), graphs: snapshotGraphs() };
+  }
+
+  // A PDF already saved in this browser may still be a list of answer boxes.
+  // Newer saves are { boxes, graphs }. Either form can be put back on the page.
+  function pdfWorkFrom(saved) {
+    if (Array.isArray(saved)) return { boxes: saved, graphs: [] };
+    if (!saved || typeof saved !== 'object') return { boxes: [], graphs: [] };
+    return {
+      boxes: Array.isArray(saved.boxes) ? saved.boxes : [],
+      graphs: Array.isArray(saved.graphs) ? saved.graphs : []
+    };
+  }
+
+  // Save the answers and graphs for this PDF
   function saveBoxes() {
     if (!storeKey) return;
     try { localStorage.setItem(storeKey, JSON.stringify(snapshot())); }
@@ -40,6 +72,49 @@
     f.dataset.y = Math.max(0, Math.min(97, y));
     f.style.left = f.dataset.x + '%';
     f.style.top = f.dataset.y + '%';
+  }
+
+  // Where an item sits on its page, as percentages of the page.
+  function boxOnPage(page, el) {
+    const p = page.getBoundingClientRect();
+    const r = el.getBoundingClientRect();
+    if (!p.width || !p.height) return { x: 0, y: 0, w: 0, h: 0 };
+    return {
+      x: (r.left - p.left) / p.width * 100,
+      y: (r.top - p.top) / p.height * 100,
+      w: r.width / p.width * 100,
+      h: r.height / p.height * 100
+    };
+  }
+
+  function boxesOverlap(a, b) {
+    const gap = 1;
+    return a.x < b.x + b.w + gap && a.x + a.w + gap > b.x && a.y < b.y + b.h + gap && a.y + a.h + gap > b.y;
+  }
+
+  // True when this rectangle covers an answer, or a graph including its caption and Remove button.
+  function coversWork(page, box, ignore) {
+    return [...page.querySelectorAll('math-field, figure.pdf-graph')]
+      .some(el => el !== ignore && boxesOverlap(box, boxOnPage(page, el)));
+  }
+
+  // Keep a graph on its page, including the caption and Remove button.
+  function placeGraph(fig, x, y) {
+    const page = fig.parentNode;
+    fig.style.left = x + '%';
+    fig.style.top = y + '%';
+    const box = page && page.classList?.contains('page') ? boxOnPage(page, fig) : { w: 46, h: 42 };
+    const left = Math.max(0, Math.min(Math.max(0, 100 - box.w), x));
+    const top = Math.max(0, Math.min(Math.max(0, 100 - box.h), y));
+    fig.dataset.x = left;
+    fig.dataset.y = top;
+    fig.style.left = left + '%';
+    fig.style.top = top + '%';
+  }
+
+  // The page on screen, used when Graph is opened with no answer focused
+  function visiblePage() {
+    return [...holder.children].find(p => p.getBoundingClientRect().bottom > 120) || holder.lastElementChild;
   }
 
   // Hidden worksheet lines can keep the math keyboard, so release them first
@@ -56,6 +131,14 @@
     f.value = value;
     place(f, x, y);
     f.setAttribute('aria-label', 'Answer on page ' + page.dataset.page + '. Alt plus arrow keys moves it.');
+    // Same page colors as a typed line. The menu's own Background option only highlights math.
+    if (typeof colorMenu === 'function') {
+      f.menuItems = [
+        ...f.menuItems.filter(item => item.id !== 'background-color'),
+        colorMenu('page-color', 'Background color', 'page'),
+        colorMenu('sheet-color', 'Worksheet color', 'paper')
+      ];
+    }
     // Naming lives in script.js. The guard keeps a PDF box from failing if that name is missing.
     if (typeof nameMathField === 'function') nameMathField(f);
     f.addEventListener('focusin', () => {
@@ -78,6 +161,12 @@
       const move = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
       if (e.altKey && move) {
         place(f, Number(f.dataset.x) + move[0], Number(f.dataset.y) + move[1]);
+      } else if (e.key === 'Enter' && f.mode !== 'latex') {
+        // Enter adds another answer, the same way it adds a line on a typed worksheet
+        addAnswer(f);
+        e.preventDefault();
+        e.stopPropagation();
+        return;
       } else if (e.key === 'Backspace' && f.value === '') {
         f.remove();
         announce('Answer box removed');
@@ -86,14 +175,236 @@
       e.stopPropagation();
       saveBoxes();
     }, { capture: true });
+    // Arrow keys move between answers on this PDF, the same way they move between typed lines
+    f.addEventListener('move-out', e => {
+      const boxes = [...holder.querySelectorAll('math-field')];
+      const d = e.detail.direction;
+      const back = d === 'upward' || d === 'backward';
+      const target = boxes[boxes.indexOf(f) + (back ? -1 : 1)];
+      if (target) { e.preventDefault(); go(target, back); }
+    });
+    f.addEventListener('input', () => {
+      if (typeof nameMathField === 'function') nameMathField(f);
+    });
     return f;
   }
 
-  // Put a saved list of answers back onto the open pages
-  function applyBoxes(boxes) {
+  // Measure the toolbar so the PDF sheet can stop above it.
+  function fitPdfChrome() {
+    const bar = document.querySelector('.toolbar');
+    if (!bar || !document.body.classList.contains('pdf-open')) return;
+    const height = bar.offsetHeight + 'px';
+    if (document.body.style.getPropertyValue('--toolbar-h') === height) return;
+    document.body.style.setProperty('--toolbar-h', height);
+  }
+
+  // True when this rectangle covers printed words.
+  function spotTaken(page, x, y, w, h) {
+    const canvas = page.querySelector('canvas');
+    if (!canvas) return false;
+    try {
+      const sx = Math.max(0, Math.floor(x / 100 * canvas.width));
+      const sy = Math.max(0, Math.floor(y / 100 * canvas.height));
+      const sw = Math.max(1, Math.min(canvas.width - sx, Math.ceil(w / 100 * canvas.width)));
+      const sh = Math.max(1, Math.min(canvas.height - sy, Math.ceil(h / 100 * canvas.height)));
+      const data = canvas.getContext('2d').getImageData(sx, sy, sw, sh).data;
+      let ink = 0, seen = 0;
+      // Step across the sample so a large page stays quick to scan.
+      for (let i = 0; i < data.length; i += 16) {
+        seen++;
+        if (data[i] < 245 || data[i + 1] < 245 || data[i + 2] < 245) ink++;
+      }
+      return seen > 0 && ink / seen > 0.012;
+    } catch (e) {
+      return false;
+    }
+  }
+
+  // Pick a clear place for a new answer. Prefer just below the box Enter came from.
+  // The reserved space is wide enough for a short equation, and it stays off
+  // answers, graphs, captions, Remove buttons, and the printed words.
+  function clearSpot(page, after) {
+    const w = 24, h = 6;
+    const fits = (x, y) => x >= 2 && y >= 2 && x + w <= 98 && y + h <= 96
+      && !coversWork(page, { x, y, w, h })
+      && !spotTaken(page, x, y, w, h);
+    if (after) {
+      const x = Math.min(74, Math.max(2, Number(after.dataset.x) || 8));
+      const y = Math.min(90, (Number(after.dataset.y) || 0) + 7);
+      if (fits(x, y)) return { x, y };
+    }
+    // Stay off a row that already has assignment text, so the box does not sit on the words.
+    const rowHasInk = y => spotTaken(page, 4, y, 90, h);
+    for (let y = 8; y <= 90; y += 2) {
+      if (rowHasInk(y)) continue;
+      for (let x = 4; x <= 74; x += 3) {
+        if (fits(x, y)) return { x, y };
+      }
+    }
+    for (let y = 8; y <= 90; y += 2) {
+      for (let x = 4; x <= 74; x += 3) {
+        if (fits(x, y)) return { x, y };
+      }
+    }
+    return { x: 8, y: 84 };
+  }
+
+  // Add an answer on the page on screen. New line and Enter use this while a PDF is open.
+  function addAnswer(after) {
+    const page = (after && after.parentNode && after.parentNode.classList?.contains('page'))
+      ? after.parentNode
+      : visiblePage();
+    if (!page) return null;
+    const spot = clearSpot(page, after);
+    const box = addBox(page, spot.x, spot.y);
+    go(box);
+    saveBoxes();
+    announce('Answer box added');
+    box.scrollIntoView({ block: 'nearest' });
+    return box;
+  }
+
+  // Clear this PDF's answers and graphs. The typed worksheet underneath stays as it is.
+  function clearPdf() {
+    holder.querySelectorAll('math-field, figure.pdf-graph').forEach(el => el.remove());
+    active = null;
+    saveBoxes();
+    announce('PDF answers and graphs cleared');
+  }
+
+  // Draw one graph on a PDF page. Drag it, or use Alt and the arrow keys, to move it.
+  function mountGraph(page, x, y, spec) {
+    if (!page || typeof drawGraph !== 'function' || typeof describe !== 'function') return null;
+    const g = {
+      eq: spec.eq || '',
+      pts: spec.pts || '',
+      join: !!spec.join,
+      dotted: !!spec.dotted
+    };
+    if (Array.isArray(spec.view)) g.view = spec.view;
+    if (spec.width) g.width = spec.width;
+    let svg;
+    try { svg = drawGraph(g); }
+    catch (e) { return null; }
+    const fig = document.createElement('figure');
+    fig.className = 'pdf-graph';
+    fig.tabIndex = 0;
+    fig.innerHTML = svg + '<figcaption></figcaption><button type="button" class="graph-remove">Remove graph</button>';
+    fig.querySelector('figcaption').textContent = describe(g);
+    const drawn = fig.querySelector('svg');
+    drawn.setAttribute('role', 'img');
+    drawn.setAttribute('aria-label', describe(g));
+    fig.setAttribute('aria-label', describe(g) + ' on page ' + page.dataset.page + '. Drag, or Alt plus arrow keys, to move it.');
+    fig.querySelector('button').setAttribute('aria-label', 'Remove ' + describe(g));
+    fig.graph = g;
+    if (g.width) fig.style.width = g.width;
+    page.appendChild(fig);
+    placeGraph(fig, Number(x) || 0, Number(y) || 0);
+    fig.querySelector('button').addEventListener('click', e => {
+      e.stopPropagation();
+      const gone = describe(g);
+      fig.remove();
+      saveBoxes();
+      announce(gone + ' removed');
+    });
+    // Dragging must not also click the page and add an answer box
+    fig.addEventListener('pointerdown', e => {
+      if (e.target.closest('button')) return;
+      e.preventDefault();
+      e.stopPropagation();
+      fig.focus();
+      const startX = e.clientX, startY = e.clientY;
+      const origX = Number(fig.dataset.x), origY = Number(fig.dataset.y);
+      const pageBox = page.getBoundingClientRect();
+      fig.setPointerCapture(e.pointerId);
+      const move = ev => {
+        placeGraph(fig,
+          origX + (ev.clientX - startX) / pageBox.width * 100,
+          origY + (ev.clientY - startY) / pageBox.height * 100);
+      };
+      const up = ev => {
+        fig.releasePointerCapture(ev.pointerId);
+        fig.removeEventListener('pointermove', move);
+        fig.removeEventListener('pointerup', up);
+        fig.removeEventListener('pointercancel', up);
+        saveBoxes();
+      };
+      fig.addEventListener('pointermove', move);
+      fig.addEventListener('pointerup', up);
+      fig.addEventListener('pointercancel', up);
+    });
+    fig.addEventListener('keydown', e => {
+      const move = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
+      if (e.altKey && move) {
+        placeGraph(fig, Number(fig.dataset.x) + move[0], Number(fig.dataset.y) + move[1]);
+      } else if ((e.key === 'Backspace' || e.key === 'Delete') && document.activeElement === fig) {
+        const gone = describe(g);
+        fig.remove();
+        announce(gone + ' removed');
+      } else return;
+      e.preventDefault();
+      e.stopPropagation();
+      saveBoxes();
+    });
+    return fig;
+  }
+
+  // Put a new graph where its picture, caption, and Remove button stay clear
+  // of other answers and graphs. If the usual size will not fit, use a narrower graph.
+  function settleGraph(fig, preferX, preferY) {
+    const page = fig.parentNode;
+    const tryAt = (x, y) => {
+      fig.style.left = x + '%';
+      fig.style.top = y + '%';
+      const box = boxOnPage(page, fig);
+      if (box.w <= 0 || box.h <= 0) return false;
+      if (box.x < 0.5 || box.y < 0.5 || box.x + box.w > 99.5 || box.y + box.h > 99.5) return false;
+      if (coversWork(page, box, fig) || spotTaken(page, box.x, box.y, box.w, box.h)) return false;
+      placeGraph(fig, box.x, box.y);
+      return true;
+    };
+    const scan = () => {
+      if (tryAt(preferX, preferY)) return true;
+      for (let y = 2; y <= 80; y += 2) {
+        for (let x = 2; x <= 70; x += 2) {
+          if (tryAt(x, y)) return true;
+        }
+      }
+      return false;
+    };
+    if (scan()) return;
+    for (let width = 42; width >= 30; width -= 2) {
+      fig.style.width = width + '%';
+      fig.graph.width = width + '%';
+      if (scan()) return;
+    }
+    placeGraph(fig, preferX, preferY);
+  }
+
+  // Add a graph from the Graph window. It sits near the focused answer when there is one.
+  function addGraph(spec) {
+    const field = active && active.isConnected && active.closest('#pdfPages') ? active : null;
+    const page = field ? field.parentNode : visiblePage();
+    if (!page) return null;
+    const x = field ? Number(field.dataset.x) + 6 : 28;
+    const y = field ? Number(field.dataset.y) + 8 : 28;
+    const fig = mountGraph(page, x, y, spec);
+    if (fig) {
+      settleGraph(fig, x, y);
+      saveBoxes();
+      fig.focus();
+      fig.scrollIntoView({ block: 'nearest' });
+    }
+    return fig;
+  }
+
+  // Put saved answers and graphs back onto the open pages
+  function applyBoxes(saved) {
+    const work = pdfWorkFrom(saved);
     loading = true;
-    holder.querySelectorAll('math-field').forEach(f => f.remove());
-    (boxes || []).forEach(b => holder.children[b.page - 1] && addBox(holder.children[b.page - 1], b.x, b.y, b.value));
+    holder.querySelectorAll('math-field, figure.pdf-graph').forEach(el => el.remove());
+    work.boxes.forEach(b => holder.children[b.page - 1] && addBox(holder.children[b.page - 1], b.x, b.y, b.value));
+    work.graphs.forEach(g => holder.children[g.page - 1] && mountGraph(holder.children[g.page - 1], g.x, g.y, g));
     saveBoxes();
     loading = false;
   }
@@ -191,7 +502,7 @@
     await openPdf(file);
   }
 
-  // Draw each page, then bring back saved answers
+  // Draw each page, then bring back saved answers and graphs
   async function openPdf(file) {
     const pdfjs = await loadPdfLibrary();
     // Read the file once: the hash names the saved answers, and PDF.js draws the pages.
@@ -235,6 +546,9 @@
     if (!document.body.classList.contains('pdf-open')) sheetTitle = document.title;
     document.title = file.name.replace(/\.pdf$/i, '') + ' - ' + SITE_NAME;
     document.body.classList.add('pdf-open');
+    fitPdfChrome();
+    const heading = document.getElementById('docTitle');
+    if (heading) heading.value = file.name.replace(/\.pdf$/i, '') || 'PDF worksheet';
     active = null;
     // Reopening the same file finds this hash. The bytes themselves are kept in IndexedDB.
     storeKey = answerKey;
@@ -243,8 +557,13 @@
     let saved = [];
     // Unreadable saved answers stay unused, and the PDF still opens.
     try { saved = JSON.parse(localStorage.getItem(storeKey)) || []; } catch (e) {}
+    const work = pdfWorkFrom(saved);
     loading = true;
-    saved.forEach(b => pages[b.page - 1] && addBox(pages[b.page - 1], b.x, b.y, b.value));
+    work.boxes.forEach(b => pages[b.page - 1] && addBox(pages[b.page - 1], b.x, b.y, b.value));
+    work.graphs.forEach(g => pages[g.page - 1] && mountGraph(pages[g.page - 1], g.x, g.y, g));
+    // Rewrite an older list of answers into the current save, including an empty graph list.
+    // loading stays true so this rewrite is not a new Undo step.
+    if (Array.isArray(saved) && localStorage.getItem(storeKey) != null) saveBoxes();
     loading = false;
     announce('PDF opened, ' + pages.length + (pages.length === 1 ? ' page' : ' pages'));
     document.dispatchEvent(new Event('nlr-pdf-opened'));
@@ -262,14 +581,13 @@
     catch (e) { console.error(e); alert('Could not open that PDF'); }
   });
 
-  // For keyboard users: add a box near the top of the page on screen
-  document.getElementById('addBoxBtn').addEventListener('click', () => {
-    const page = [...holder.children].find(p => p.getBoundingClientRect().bottom > 120) || holder.lastElementChild;
-    go(addBox(page, 40, -page.getBoundingClientRect().top / page.clientHeight * 100 + 10));
-    saveBoxes();
-  });
+  // Add box and New line put the answer in a clear place on the page
+  document.getElementById('addBoxBtn').addEventListener('click', () => { addAnswer(); });
+  // The toolbar grows when the math keyboard opens, so measure it again.
+  window.addEventListener('resize', fitPdfChrome);
+  new ResizeObserver(fitPdfChrome).observe(document.querySelector('.toolbar'));
 
-  // Save the answers, then return to the typed worksheet. Switching worksheets uses this too.
+  // Save the answers and graphs, then return to the typed worksheet. Switching worksheets uses this too.
   function closePdf() {
     if (!document.body.classList.contains('pdf-open')) return;
     saveBoxes();
@@ -289,12 +607,15 @@
 
   document.getElementById('sheetsBtn')?.addEventListener('click', () => { refreshSavedPdfs(); });
 
-  // Used by Undo, Redo, backup and restore. Storage keys stay math-worksheet-pdf: plus the file hash.
+  // Used by Undo, Redo, Graph, backup and restore. Storage keys stay math-worksheet-pdf: plus the file hash.
   window.pdfApi = {
     isOpen: () => document.body.classList.contains('pdf-open'),
     snapshot,
     save: saveBoxes,
     apply: applyBoxes,
+    addGraph,
+    addAnswer,
+    clear: clearPdf,
     openStored,
     close: closePdf,
     refreshSavedPdfs,

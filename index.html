@@ -37,7 +37,7 @@
 
     <div id="sheet"></div>
     <div id="graphs"></div>
-    <!-- PDF pages are drawn here while a worksheet PDF is open -->
+    <!-- PDF pages, answer boxes, and graphs are drawn here while a worksheet PDF is open -->
     <div id="pdfPages"></div>
     <input type="file" id="pdfIn" accept="application/pdf" hidden>
   </main>
@@ -67,7 +67,7 @@
 
   <dialog id="graphBox" aria-label="Draw a graph">
     <form method="dialog">
-      <p class="hint">The current worksheet line is filled in when it has math. Fractions such as y = (1/2)x and the stored fraction form both work.</p>
+      <p class="hint" id="graphHint">The current worksheet line is filled in when it has math. Fractions such as y = (1/2)x and the stored fraction form both work.</p>
       <label>Equations (one per line) <textarea id="eqIn" rows="4" placeholder="y = x^2&#10;y > 2x + 1" style="display:block;width:100%;margin:4px 0 12px;padding:8px;font:inherit"></textarea></label>
       <button class="tool" type="button" id="useLineBtn">Use current line</button>
       <p>x from <input type="number" step="any" id="x0" aria-label="x from" placeholder="-10" style="width:70px;display:inline"> to <input type="number" step="any" id="x1" aria-label="x to" placeholder="10" style="width:70px;display:inline"></p>
@@ -96,7 +96,7 @@
         <p class="hint" id="savedPdfsTitle">Saved PDF worksheets</p>
         <div id="savedPdfButtons" role="group" aria-labelledby="savedPdfsTitle"></div>
       </div>
-      <p class="hint">A backup includes worksheets, PDF files and their answers, shortcuts, name, class, theme and professor email. New backups carry a checksum. If a file is damaged, restore keeps every part that can still be read and says what was skipped. Restore puts the PDF files back and opens them with those answers.</p>
+      <p class="hint">A backup includes worksheets, PDF files and their answers and graphs, shortcuts, name, class, theme and professor email. New backups carry a checksum. If a file is damaged, restore keeps every part that can still be read and says what was skipped. Restore puts the PDF files back and opens them with those answers and graphs.</p>
       <button class="tool">Close</button>
     </form>
   </dialog>

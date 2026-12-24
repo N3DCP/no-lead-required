@@ -164,6 +164,16 @@
     try {
       if (document.body.classList.contains('pdf-open')) {
         const pages = [];
+        // Name, class, and date sit above the PDF, the same as on a typed worksheet
+        const header = document.querySelector('.header-line');
+        if (header) {
+          const copy = exportCopy(header);
+          copy.style.width = header.offsetWidth + 'px';
+          stage.appendChild(copy);
+          flattenExportColors(copy);
+          pages.push(await draw(copy));
+          copy.remove();
+        }
         for (const page of document.querySelectorAll('#pdfPages .page')) {
           const copy = exportCopy(page);
           copy.style.width = page.offsetWidth + 'px';

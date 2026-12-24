@@ -3,8 +3,8 @@
 // SHA-256 checksum of that data. The checksum says whether the file still
 // matches what was downloaded. A damaged file is still opened, and restore
 // keeps every part that can still be read, including a PDF file that is intact.
-// The same SHA-256 also names saved PDF answers from the file bytes.
-// Backups include those PDF files as well as the answers.
+// The same SHA-256 also names saved PDF answers and graphs from the file bytes.
+// Backups include those PDF files as well as the answers and graphs.
 // JSON has no comment syntax, so each backup starts with a comment field.
 // That text says the file is a No Lead Required backup and what the worksheet is.
 // New downloads write that comment. Restore does not require it. A file without
