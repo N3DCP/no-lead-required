@@ -34,7 +34,7 @@ After that first online open, the installed desktop app works without internet, 
 - **PDF:** choose Open PDF, click where you want to answer, then Print / PDF. Undo and Redo cover PDF answers.
 - **Email:** enter the professor's address and choose Email PDF. On Chrome, Edge, and Safari, your email app opens with the PDF attached. The address is copied so you can paste it. Other browsers save the PDF and open a draft.
 - **Appearance:** theme, background color, and worksheet color.
-- **Backups:** Worksheets, then Download backup file. The file includes a checksum. If a backup is damaged, restore keeps every worksheet, PDF answer, shortcut, and setting that can still be read, and says what was skipped. Worksheets already saved stay. Older backups without a checksum can still be restored. If a saved worksheet cannot be read, the previous good copy opens when there is one. The PDF file itself is not in the backup.
+- **Backups:** Worksheets, then Download backup file. The file includes a checksum. If a backup is damaged, restore keeps every worksheet, PDF answer, shortcut, and setting that can still be read, and says what was skipped. Worksheets already saved stay. If a saved worksheet cannot be read, the previous good copy opens when there is one. The PDF file itself is not in the backup.
 
 ## Running it
 Keep the worksheet files and the `vendor` folder together.

@@ -1251,7 +1251,7 @@ customElements.whenDefined('math-field').then(() => {
           const keptSomething = found.length || pdfEntries.length || (keys && Object.keys(keys).length) || Object.keys(prefs).length;
           if (!keptSomething) throw backupError('Nothing in that backup could be read.');
 
-          const note = checked.checksumOk ? 'Checksum matched. ' : checked.notes.join(' ') + ' ';
+          const note = checked.checksumOk ? 'Checksum matched. ' : (checked.notes.length ? checked.notes.join(' ') + ' ' : '');
           const skips = [];
           if (skipped.sheets) skips.push(skipped.sheets + ' worksheet(s)');
           if (skipped.graphs) skips.push(skipped.graphs + ' graph(s)');
