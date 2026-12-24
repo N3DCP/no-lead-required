@@ -78,8 +78,36 @@ const colorMenu = (id, label, which) => ({
 
 // Turns typed text such as 2x^2 - 4 into a function of x (no eval)
 // --- Graphing ---
+// Worksheet lines store fractions as LaTeX. Turn that, and typed forms such as
+// y = (1/2)x, into the plain language the parser already reads.
+function plainMath(src) {
+  let s = String(src || '');
+  s = s.replace(/\\left|\\right/g, '');
+  s = s.replace(/\\[,!;:]/g, ' ');
+  s = s.replace(/\\cdot|\\times/g, '*').replace(/\\div/g, '/');
+  s = s.replace(/\\leq|\\le\b/g, '<=').replace(/\\geq|\\ge\b/g, '>=');
+  s = s.replace(/\\pi\b/g, 'pi').replace(/\\theta\b/g, 'theta').replace(/\\infty\b/g, 'Infinity');
+  s = s.replace(/\\ /g, ' ');
+  s = s.replace(/\\placeholder\{[^{}]*\}/g, '');
+  for (let n = 0; n < 8; n++) {
+    const next = s
+      .replace(/\\frac\{([^{}]*)\}\{([^{}]*)\}/g, '(($1)/($2))')
+      .replace(/\\frac\s*([0-9A-Za-z])\s*([0-9A-Za-z])/g, '(($1)/($2))')
+      .replace(/\\sqrt\[([^\[\]]*)\]\{([^{}]*)\}/g, '(($2)^(1/($1)))')
+      .replace(/\\sqrt\{([^{}]*)\}/g, 'sqrt($1)')
+      .replace(/\^\{([^{}]*)\}/g, '^($1)')
+      .replace(/_\{[^{}]*\}/g, '');
+    if (next === s) break;
+    s = next;
+  }
+  s = s.replace(/\\mathrm\{([^{}]*)\}/g, '$1').replace(/\\operatorname\{([^{}]*)\}/g, '$1');
+  s = s.replace(/[{}]/g, '');
+  s = s.replace(/\\([a-zA-Z]+)/g, '$1');
+  return s.replace(/\s+/g, ' ').trim();
+}
+
 function parse(src) {
-  const t = src.toLowerCase().replace(/−/g, '-').replace(/²/g, '^2').replace(/^\s*(y|f\(x\))\s*=/, '')
+  const t = plainMath(src).toLowerCase().replace(/−/g, '-').replace(/²/g, '^2').replace(/^\s*(y|f\(x\))\s*=/, '')
     .match(/\d*\.?\d+|sqrt|sin|cos|tan|abs|ln|log|pi|\S/g) || [];
   let i = 0;
   const fns = { sqrt: Math.sqrt, sin: Math.sin, cos: Math.cos, tan: Math.tan, abs: Math.abs, ln: Math.log, log: Math.log10 };
@@ -136,7 +164,7 @@ const parsePoints = s => [...s.replace(/−/g, '-').matchAll(/\(\s*(-?\d*\.?\d+)
 // Splits "y <= 2x" or "x > 3" into variable, sign and right-hand side
 // Separate an equation or inequality into its parts
 function split(eq) {
-  const t = eq.replace(/≤/g, '<=').replace(/≥/g, '>=');
+  const t = plainMath(eq).replace(/≤/g, '<=').replace(/≥/g, '>=');
   const m = t.match(/^\s*(x|y|f\(x\))\s*(<=|>=|<|>|=)(.*)$/i);
   return m ? { v: m[1].toLowerCase() === 'x' ? 'x' : 'y', op: m[2], rhs: m[3] } : { v: 'y', op: '=', rhs: t };
 }
@@ -182,7 +210,7 @@ function drawGraph({ eq, pts, join, dotted, view }) {
     const stroke = d => `<path d="${d}" fill="none" stroke="${color}" stroke-width="2"${dash}/>`;
     const fill = d => { areas.push(d); return `<path d="${d}" fill="${color}" opacity="0.12"/>`; };
     // the equation written next to its curve, so it reads in black and white too
-    const label = (x, y) => labels.push(`<text x="${clamp(x, 60, 340)}" y="${clamp(y, 20, 385)}" fill="${color}" font-size="12" font-weight="bold" stroke="#fff" stroke-width="3" paint-order="stroke">${safe(one)}</text>`);
+    const label = (x, y) => labels.push(`<text x="${clamp(x, 60, 340)}" y="${clamp(y, 20, 385)}" fill="${color}" font-size="12" font-weight="bold" stroke="#fff" stroke-width="3" paint-order="stroke">${safe(plainMath(one) || one)}</text>`);
     if (v === 'x') {                       // vertical line such as x > 3
       const k = f(NaN);
       if (k >= x0 && k <= x1) {
@@ -264,9 +292,21 @@ function showGraphs() {
   save();
 }
 
-// Graph dialog
+// Graph dialog. Offer the math already on the current worksheet line.
 const graphBox = document.getElementById('graphBox');
-document.getElementById('graphBtn').addEventListener('click', () => graphBox.showModal());
+function currentLineMath() {
+  const field = active && active.tagName === 'MATH-FIELD' && active.parentNode === sheet ? active : lastLine();
+  return field && field.value ? field.value : '';
+}
+function fillGraphFromLine() {
+  const raw = currentLineMath();
+  if (raw) document.getElementById('eqIn').value = plainMath(raw) || raw;
+}
+document.getElementById('graphBtn').addEventListener('click', () => {
+  fillGraphFromLine();
+  graphBox.showModal();
+});
+document.getElementById('useLineBtn').addEventListener('click', fillGraphFromLine);
 // Check the typed equation, then add the graph under the current line
 document.getElementById('plotBtn').addEventListener('click', () => {
   const g = { eq: document.getElementById('eqIn').value, pts: document.getElementById('ptsIn').value,
@@ -307,7 +347,7 @@ function describe({ eq, pts, join, dotted }) {
   const list = parts(eq).map(one => {
     const { v, op } = split(one);
     const side = v === 'x' ? (op[0] === '>' ? 'right' : 'left') : (op[0] === '>' ? 'above' : 'below');
-    return one + (dotted || op === '<' || op === '>' ? ', dotted line' : '') + (op === '=' ? '' : ', shaded ' + side);
+    return (plainMath(one) || one) + (dotted || op === '<' || op === '>' ? ', dotted line' : '') + (op === '=' ? '' : ', shaded ' + side);
   });
   const P = parsePoints(pts).map(([x, y]) => '(' + x + ', ' + y + ')');
   return 'Graph' + (list.length ? ' of ' + list.join('; and ') : '') +
@@ -335,6 +375,14 @@ function addLine(after, value = '') {
     lines().forEach(l => l.classList.toggle('current', l === f));
   });
   f.addEventListener('input', save);
+
+  // Add row on a long-division template inserts a full step, even if the cursor is inside a cell
+  const run = f.executeCommand.bind(f);
+  f.executeCommand = (sel, ...rest) => {
+    const name = Array.isArray(sel) ? sel[0] : sel;
+    if ((name === 'addRowAfter' || name === 'add-row-after') && isLongDiv(f)) return addLongDivStep(f);
+    return run(sel, ...rest);
+  };
 
   // Enter adds a line; Backspace removes an empty one
   f.addEventListener('keydown', e => {
@@ -372,8 +420,34 @@ function newLine() {
   active.scrollIntoView({ block: 'nearest' });
 }
 
+// True when this line holds a long-division template, including older saved ones
+function isLongDiv(field) {
+  const value = field?.value || '';
+  return /\\begin\{array\}/.test(value) && /\\enclose\{longdiv\}|\\overline\{\)|\\big\)/.test(value);
+}
+
+// Add a full subtract-and-bring-down step under the dividend, even if the cursor
+// is inside a blank. A single Add row would only add one line.
+function addLongDivStep(field) {
+  const value = field.value;
+  const end = value.lastIndexOf('\\end{array}');
+  if (end < 0) return false;
+  const step = value.includes('&')
+    ? '\\\\ &\\underline{-\\placeholder{}}\\\\ &\\placeholder{}'
+    : '\\\\ \\underline{-\\placeholder{}}\\\\ \\placeholder{}';
+  field.setValue(value.slice(0, end) + step + value.slice(end));
+  field.focus();
+  field.dispatchEvent(new Event('input', { bubbles: true }));
+  return true;
+}
+
 // --- Page setup: runs once MathLive has loaded ---
 customElements.whenDefined('math-field').then(() => {
+  // jsDelivr serves the library as mathlive.min.js, so MathLive would otherwise
+  // request fonts from mathlive.min.js/fonts/. Point it at the real folder
+  // before any math line is created. The MathLive version stays pinned.
+  MathfieldElement.fontsDirectory = 'https://cdn.jsdelivr.net/npm/mathlive@0.105.3/fonts/';
+
   let saved = [];
   try { saved = JSON.parse(localStorage.getItem(KEY)) || []; } catch (e) {}
   (saved.length ? saved : ['']).forEach(v => addLine(sheet.lastElementChild, v));
@@ -414,10 +488,11 @@ customElements.whenDefined('math-field').then(() => {
       [key('\\log_b', '\\log_{#?}\\left(#?\\right)', 'log with a base'), key('\\ln'), key('e'), key('\\pi'),
        { label: 'System', width: 2, tooltip: 'system of equations', insert: '\\begin{cases}' + P + '\\\\ ' + P + '\\end{cases}' }],
       [column('+', 'column addition'), column('-', 'column subtraction'), column('\\times', 'column multiplication'),
-       // quotient on top, divisor ) dividend under a bar, then two subtract-and-bring-down steps
+       // Quotient over the dividend, divisor and a clear ) bracket, then two
+       // subtract-and-bring-down steps under the matching digits. Add row adds another full step.
        { label: 'Long ÷', width: 2, tooltip: 'long division',
-         insert: '\\begin{array}{r}' + P + '\\\\ ' + P + '\\overline{)' + P + '}'
-           + ('\\\\ \\underline{-' + P + '}\\\\ ' + P).repeat(2) + '\\end{array}' },
+         insert: '\\begin{array}{r@{\\;}l}&' + P + '\\\\ ' + P + '\\big) &\\overline{' + P + '}'
+           + ('\\\\ &\\underline{-' + P + '}\\\\ &' + P).repeat(2) + '\\end{array}' },
        { label: 'Add row', width: 2, tooltip: 'add a row below', command: 'addRowAfter' }]
     ] },
     { label: 'Calculus', rows: [
@@ -536,6 +611,18 @@ customElements.whenDefined('math-field').then(() => {
       const STORE = KEY + '-sheets';
       // Everything on the current worksheet, as plain data
       const snapshot = () => ({ lines: lines().map(f => f.value), graphs: readGraphs().slice() });
+      // PDF answers use their own undo stacks so worksheet Undo stays separate
+      let pdfPast = [], pdfFuture = [], pdfNow = '';
+      document.addEventListener('nlr-pdf-opened', () => {
+        flush();
+        pdfPast = []; pdfFuture = [];
+        pdfNow = JSON.stringify(window.pdfApi.snapshot());
+      });
+      document.addEventListener('nlr-pdf-closed', () => {
+        past = []; future = [];
+        now = JSON.stringify(snapshot());
+      });
+      document.addEventListener('nlr-pdf-changed', () => save());
       const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
       let db = null;
       try { db = JSON.parse(localStorage.getItem(STORE)); }
@@ -577,6 +664,16 @@ customElements.whenDefined('math-field').then(() => {
       }
 
       commit = () => {
+        if (window.pdfApi?.isOpen()) {
+          const next = JSON.stringify(window.pdfApi.snapshot());
+          if (next === pdfNow) return;
+          pdfPast.push(pdfNow);
+          if (pdfPast.length > 100) pdfPast.shift();
+          pdfFuture = [];
+          pdfNow = next;
+          window.pdfApi.save();
+          return;
+        }
         const next = JSON.stringify(snapshot());
         if (next === now) return;
         past.push(now);
@@ -598,6 +695,16 @@ customElements.whenDefined('math-field').then(() => {
       // Undo and Redo: move one snapshot between the two stacks
       function step(from, to, word) {
         flush();
+        if (window.pdfApi?.isOpen()) {
+          const src = word === 'undo' ? pdfPast : pdfFuture;
+          const dst = word === 'undo' ? pdfFuture : pdfPast;
+          if (!src.length) { announce('Nothing to ' + word); return; }
+          dst.push(pdfNow);
+          pdfNow = src.pop();
+          window.pdfApi.apply(JSON.parse(pdfNow));
+          announce(word + ' done');
+          return;
+        }
         if (!from.length) { announce('Nothing to ' + word); return; }
         to.push(now);
         now = from.pop();
@@ -658,11 +765,31 @@ customElements.whenDefined('math-field').then(() => {
         open(Object.keys(db.list)[0] || addSheet('Worksheet 1', { lines: [''], graphs: [] }));
         listSheets();
       });
-      // Download every worksheet as one .nlr file (JSON inside)
+      // Collect PDF answers already stored under the existing math-worksheet-pdf: keys
+      function readPdfStore() {
+        const pdf = {};
+        try {
+          for (let i = 0; i < localStorage.length; i++) {
+            const key = localStorage.key(i);
+            if (!key || !key.startsWith(KEY + '-pdf:')) continue;
+            try { pdf[key] = JSON.parse(localStorage.getItem(key)); } catch (e) {}
+          }
+        } catch (e) {}
+        return pdf;
+      }
+      // Download worksheets, PDF answers, shortcuts, and a few personal settings
       document.getElementById('backupBtn').addEventListener('click', () => {
         flush();
+        if (window.pdfApi?.isOpen()) window.pdfApi.save();
+        let keys = {};
+        try { keys = JSON.parse(localStorage.getItem(KEY + '-keys')) || {}; } catch (e) {}
+        const prefs = {};
+        ['nameIn', 'classIn', 'theme', 'prof'].forEach(id => {
+          try { prefs[id] = localStorage.getItem(KEY + '-' + id) || ''; } catch (e) {}
+        });
+        const payload = { ...db, keys, prefs, pdf: readPdfStore() };
         const link = document.createElement('a');
-        link.href = URL.createObjectURL(new Blob([JSON.stringify(db)], { type: 'application/octet-stream' }));
+        link.href = URL.createObjectURL(new Blob([JSON.stringify(payload)], { type: 'application/octet-stream' }));
         link.download = 'worksheets-backup.nlr';
         link.click();
         setTimeout(() => URL.revokeObjectURL(link.href), 1000);
@@ -670,7 +797,8 @@ customElements.whenDefined('math-field').then(() => {
       // Restoring adds copies, so nothing already saved is overwritten
       document.getElementById('restoreIn').addEventListener('change', async e => {
         try {
-          const found = Object.values(JSON.parse(await e.target.files[0].text()).list)
+          const data = JSON.parse(await e.target.files[0].text());
+          const found = Object.values(data.list)
             .filter(d => d && Array.isArray(d.lines) && Array.isArray(d.graphs))
         .map(d => ({ title: String(d.title ?? 'Worksheet'),
           lines: d.lines.filter(v => typeof v === 'string'),
@@ -678,11 +806,69 @@ customElements.whenDefined('math-field').then(() => {
           if (!found.length) throw new Error('empty');
           found.forEach(d => addSheet(d.title + ' (restored)', d));
           persist();
+          // PDF answers go back under the same keys. The PDF file itself is not restored.
+          if (data.pdf && typeof data.pdf === 'object') {
+            Object.entries(data.pdf).forEach(([key, boxes]) => {
+              if (key.startsWith(KEY + '-pdf:') && Array.isArray(boxes)) {
+                try { localStorage.setItem(key, JSON.stringify(boxes)); } catch (err) {}
+              }
+            });
+            if (window.pdfApi?.isOpen()) window.pdfApi.reload();
+          }
+          if (data.keys && typeof data.keys === 'object') {
+            try { localStorage.setItem(KEY + '-keys', JSON.stringify(data.keys)); } catch (err) {}
+            window.reloadShortcuts?.();
+          }
+          if (data.prefs && typeof data.prefs === 'object') {
+            const prefs = data.prefs;
+            if (prefs.nameIn != null) {
+              document.getElementById('nameIn').value = prefs.nameIn;
+              try { localStorage.setItem(KEY + '-nameIn', prefs.nameIn); } catch (err) {}
+            }
+            if (prefs.classIn != null) {
+              document.getElementById('classIn').value = prefs.classIn;
+              try { localStorage.setItem(KEY + '-classIn', prefs.classIn); } catch (err) {}
+            }
+            if (prefs.prof != null) {
+              document.getElementById('emailTo').value = prefs.prof;
+              try { localStorage.setItem(KEY + '-prof', prefs.prof); } catch (err) {}
+            }
+            if (prefs.theme && THEMES[prefs.theme]) {
+              useTheme(prefs.theme);
+              setColor('page', THEMES[prefs.theme][0]);
+              setColor('paper', THEMES[prefs.theme][1]);
+              try { localStorage.setItem(KEY + '-theme', prefs.theme); } catch (err) {}
+            }
+          }
           listSheets();
-          alert('Restored ' + found.length + ' worksheet(s). Pick one from the list.');
+          alert('Restored ' + found.length + ' worksheet(s). Pick one from the list. The PDF file itself is not in the backup; open the same PDF again to see restored answers.');
         } catch (err) { alert('That file is not a worksheet backup'); }
         e.target.value = '';
       });
+
+  // Phone More list: Print / PDF and Email stay reachable without a long sideways swipe
+  const moreBox = document.getElementById('moreBox');
+  const moreList = document.getElementById('moreList');
+  document.getElementById('moreBtn').addEventListener('click', () => {
+    moreList.replaceChildren();
+    [...document.querySelectorAll('.actions > .tool, .actions > .swatch')].forEach(src => {
+      if (src.classList.contains('pdf-only') && !document.body.classList.contains('pdf-open')) return;
+      if (!src.classList.contains('pdf-only') && document.body.classList.contains('pdf-open')
+          && ['newLineBtn', 'sheetsBtn', 'graphBtn', 'clearBtn'].includes(src.id)) return;
+      const item = document.createElement('button');
+      item.type = 'button';
+      item.className = 'tool';
+      item.textContent = src.matches('label') ? src.childNodes[0].textContent.trim() : src.textContent.trim();
+      item.addEventListener('click', () => {
+        moreBox.close();
+        const control = src.matches('label') ? src.querySelector('select, input') : src;
+        control?.click();
+        control?.focus();
+      });
+      moreList.append(item);
+    });
+    moreBox.showModal();
+  });
 
   document.getElementById('printBtn').addEventListener('click', printPage);
 });

@@ -8,14 +8,21 @@
   const picker = document.getElementById('pdfIn');
   let storeKey = '';
   let sheetTitle = '';                 // tab title to restore on close
+  let loading = false;                 // true while Undo or restore is putting answers back
+
+  // Current answer boxes, as plain data
+  function snapshot() {
+    return [...holder.querySelectorAll('math-field')].map(f => ({
+      page: Number(f.parentNode.dataset.page), x: Number(f.dataset.x), y: Number(f.dataset.y), value: f.value
+    }));
+  }
 
   // Save the position and text of every answer box for this PDF
   function saveBoxes() {
-    const boxes = [...holder.querySelectorAll('math-field')].map(f => ({
-      page: Number(f.parentNode.dataset.page), x: Number(f.dataset.x), y: Number(f.dataset.y), value: f.value
-    }));
-    try { localStorage.setItem(storeKey, JSON.stringify(boxes)); }
+    if (!storeKey) return;
+    try { localStorage.setItem(storeKey, JSON.stringify(snapshot())); }
     catch (e) { announce('Could not save. Print to PDF before closing.'); }
+    if (!loading) document.dispatchEvent(new Event('nlr-pdf-changed'));
   }
 
   // Position a box by percentage, kept inside the page
@@ -37,6 +44,13 @@
     f.setAttribute('aria-label', 'Answer on page ' + page.dataset.page + '. Alt plus arrow keys moves it.');
     f.addEventListener('focusin', () => active = f);
     f.addEventListener('input', saveBoxes);
+    // Same full-step Add row as the worksheet, when the cursor is in a long-division template
+    const run = f.executeCommand.bind(f);
+    f.executeCommand = (sel, ...rest) => {
+      const name = Array.isArray(sel) ? sel[0] : sel;
+      if ((name === 'addRowAfter' || name === 'add-row-after') && isLongDiv(f)) return addLongDivStep(f);
+      return run(sel, ...rest);
+    };
     f.addEventListener('keydown', e => {
       const move = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
       if (e.altKey && move) {
@@ -50,6 +64,15 @@
       saveBoxes();
     }, { capture: true });
     return f;
+  }
+
+  // Put a saved list of answers back onto the open pages
+  function applyBoxes(boxes) {
+    loading = true;
+    holder.querySelectorAll('math-field').forEach(f => f.remove());
+    (boxes || []).forEach(b => holder.children[b.page - 1] && addBox(holder.children[b.page - 1], b.x, b.y, b.value));
+    saveBoxes();
+    loading = false;
   }
 
   // Draw each page, then bring back saved answers
@@ -81,6 +104,7 @@
       canvas.addEventListener('click', e => {
         const r = canvas.getBoundingClientRect();
         go(addBox(page, (e.clientX - r.left) / r.width * 100, (e.clientY - r.top) / r.height * 100 - 1.5));
+        saveBoxes();
       });
       pages.push(page);
     }
@@ -93,8 +117,11 @@
     storeKey = KEY + '-pdf:' + file.name + ':' + file.size;
     let saved = [];
     try { saved = JSON.parse(localStorage.getItem(storeKey)) || []; } catch (e) {}
+    loading = true;
     saved.forEach(b => pages[b.page - 1] && addBox(pages[b.page - 1], b.x, b.y, b.value));
+    loading = false;
     announce('PDF opened, ' + pages.length + ' pages');
+    document.dispatchEvent(new Event('nlr-pdf-opened'));
   }
 
   document.getElementById('openPdfBtn').addEventListener('click', () => picker.click());
@@ -110,6 +137,7 @@
   document.getElementById('addBoxBtn').addEventListener('click', () => {
     const page = [...holder.children].find(p => p.getBoundingClientRect().bottom > 120) || holder.lastElementChild;
     go(addBox(page, 40, -page.getBoundingClientRect().top / page.clientHeight * 100 + 10));
+    saveBoxes();
   });
 
   // Return to the normal worksheet
@@ -117,6 +145,22 @@
     holder.replaceChildren();
     document.body.classList.remove('pdf-open');
     document.title = sheetTitle;
+    storeKey = '';
     go(lastLine());
+    document.dispatchEvent(new Event('nlr-pdf-closed'));
   });
+
+  // Used by Undo, Redo, backup and restore. Storage keys stay math-worksheet-pdf:...
+  window.pdfApi = {
+    isOpen: () => document.body.classList.contains('pdf-open'),
+    snapshot,
+    save: saveBoxes,
+    apply: applyBoxes,
+    reload: () => {
+      if (!storeKey) return;
+      let saved = [];
+      try { saved = JSON.parse(localStorage.getItem(storeKey)) || []; } catch (e) {}
+      applyBoxes(saved);
+    }
+  };
 })();

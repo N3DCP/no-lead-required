@@ -66,7 +66,9 @@
 
   <dialog id="graphBox" aria-label="Draw a graph">
     <form method="dialog">
+      <p class="hint">The current worksheet line is filled in when it has math. Fractions such as y = (1/2)x and the stored fraction form both work.</p>
       <label>Equations (one per line) <textarea id="eqIn" rows="4" placeholder="y = x^2&#10;y > 2x + 1" style="display:block;width:100%;margin:4px 0 12px;padding:8px;font:inherit"></textarea></label>
+      <button class="tool" type="button" id="useLineBtn">Use current line</button>
       <p>x from <input type="number" step="any" id="x0" aria-label="x from" placeholder="-10" style="width:70px;display:inline"> to <input type="number" step="any" id="x1" aria-label="x to" placeholder="10" style="width:70px;display:inline"></p>
       <p>y from <input type="number" step="any" id="y0" aria-label="y from" placeholder="-10" style="width:70px;display:inline"> to <input type="number" step="any" id="y1" aria-label="y to" placeholder="10" style="width:70px;display:inline"></p>
       <label>Points <input type="text" id="ptsIn" placeholder="(1,2) (2,2)"></label>
@@ -85,6 +87,7 @@
       <button class="tool" type="button" id="deleteSheet">Delete this worksheet</button>
       <button class="tool" type="button" id="backupBtn">Download backup file</button>
       <label>Restore from backup <input type="file" id="restoreIn" accept=".nlr,.json"></label>
+      <p class="hint">A backup includes worksheets, PDF answers, shortcuts, name, class, theme and professor email. The PDF file itself is not in the backup. After restoring, open the same PDF again to see those answers.</p>
       <button class="tool">Close</button>
     </form>
   </dialog>
@@ -96,6 +99,24 @@
       <label>Symbol <select id="symbolPick" style="width:100%;padding:8px;margin:4px 0"></select></label>
       <button class="tool primary" type="button" id="bindBtn">Add shortcut</button>
       <ul id="keyList" style="list-style:none;margin-top:8px"></ul>
+      <p class="hint">Built-in shortcuts can be changed here. The Symbols list also inserts these without a shortcut.</p>
+      <button class="tool">Close</button>
+    </form>
+  </dialog>
+
+  <!-- Keyboard path to the same symbols as the on-screen math keyboard -->
+  <dialog id="symbolsBox" aria-label="Math symbols">
+    <form method="dialog">
+      <p class="hint">Arrow keys move through the list. Enter inserts the symbol. Escape closes.</p>
+      <div id="symbolList" role="listbox" tabindex="0" aria-label="Math symbols"></div>
+      <button class="tool">Close</button>
+    </form>
+  </dialog>
+
+  <!-- Phone More list: Print / PDF, Email, and the rest of the toolbar -->
+  <dialog id="moreBox" aria-label="More tools">
+    <form method="dialog">
+      <div id="moreList"></div>
       <button class="tool">Close</button>
     </form>
   </dialog>
@@ -112,6 +133,7 @@
         <button class="tool wide pdf-only" id="addBoxBtn" type="button">Add box</button>
         <button class="tool wide pdf-only" id="closePdfBtn" type="button">Close PDF</button>
         <button class="tool wide" id="keysBtn" type="button">Shortcuts</button>
+        <button class="tool wide" id="symbolsBtn" type="button">Symbols</button>
         <button class="tool wide" id="textBtn" type="button">Text</button>
         <button class="tool wide" id="keyboardBtn" type="button">Math keyboard</button>
         <button class="tool wide" id="copyBtn" type="button">Copy</button>
@@ -122,6 +144,7 @@
         <label class="tool wide swatch">Background <input type="color" id="pageColor" value="#0b140e"></label>
         <label class="tool wide swatch">Worksheet <input type="color" id="paperColor" value="#ffffff"></label>
       </div>
+      <button class="tool wide more-btn" id="moreBtn" type="button" aria-haspopup="dialog" aria-controls="moreBox">More</button>
     </div>
   </div>
 

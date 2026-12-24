@@ -159,10 +159,19 @@ math-field:not(.current)::part(virtual-keyboard-toggle) { visibility: hidden; }
   flex-wrap: wrap;
 }
 
-dialog { margin: auto; border: 0; border-radius: 10px; padding: 20px; width: min(360px, 92vw); }
+dialog { margin: auto; border: 0; border-radius: 10px; padding: 20px; width: min(360px, 92vw); max-height: 90vh; overflow: auto; }
 dialog input { display: block; width: 100%; margin: 4px 0 12px; padding: 8px; font: inherit; }
 dialog button { width: 100%; margin-top: 8px; }
 dialog input[type=checkbox] { display: inline; width: auto; }
+dialog .hint { font-size: 0.9rem; margin: 0 0 12px; line-height: 1.35; }
+#symbolList { max-height: 50vh; overflow: auto; border: 1px solid #166534; border-radius: 8px; }
+#symbolList [role=option] {
+  display: block; width: 100%; text-align: left; min-height: 48px;
+  padding: 8px 12px; border: 0; border-bottom: 1px solid #d4cfc4;
+  background: #fff; color: #111; font: inherit; cursor: pointer;
+}
+#symbolList [role=option][aria-selected=true] { background: #dcfce7; outline: 3px solid #facc15; outline-offset: -3px; }
+.more-btn { display: none; }
 
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 
@@ -214,7 +223,7 @@ body, body .ML__keyboard {
 .page canvas { display: block; width: 100%; cursor: crosshair; box-shadow: 0 0 6px rgba(0,0,0,0.25); }
 .page math-field { position: absolute; width: auto; min-width: 8%; font-size: 2.4cqw; padding: 0; color: #111; }
 .page math-field:focus-within { background: rgba(220, 252, 231, 0.9); }
-.pdf-only, body.pdf-open :is(.header-line, #sheet, #graphs, #newLineBtn, #undoBtn, #redoBtn, #sheetsBtn, #graphBtn, #clearBtn) { display: none !important; }
+.pdf-only, body.pdf-open :is(.header-line, #sheet, #graphs, #newLineBtn, #sheetsBtn, #graphBtn, #clearBtn) { display: none !important; }
 body.pdf-open .pdf-only { display: flex !important; }
 body.pdf-open .paper { padding: 12px; }
 @media print {
@@ -239,18 +248,17 @@ body.high-contrast, body.high-contrast .ML__keyboard {
   --keycap-secondary-background-hover: #333333 !important;
 }
 
-/* Keyboard open: only the buttons needed while typing */
+/* Keyboard open: keep Undo and Redo, and the other typing buttons, at full size */
 .math-field-scroll, math-field { scroll-margin-bottom: 45vh; }
-body.kb-open .toolbar { padding: 6px 10px; }
-body.kb-open .toolbar .tool:not(#keyboardBtn, #newLineBtn, #textBtn, #undoBtn, #addBoxBtn) { display: none !important; }
-body.kb-open .tool { min-height: 34px; }
+body.kb-open .toolbar { padding: 8px 10px; }
+body.kb-open .toolbar .tool:not(#keyboardBtn, #newLineBtn, #textBtn, #undoBtn, #redoBtn, #symbolsBtn, #addBoxBtn) { display: none !important; }
+body.kb-open .more-btn { display: none !important; }
 
-/* Laptops and other short screens */
+/* Laptops and other short screens: keep the large tap targets */
 @media (max-height: 850px) and (min-width: 700px) {
   .paper { padding-top: 24px; }
   .toolbar { padding: 8px 10px; }
-  .tool { min-height: 36px; font-size: 0.9rem; }
-  .tool.wide { min-width: 72px; }
+  .tool { min-height: 48px; }
   body, body .ML__keyboard { --keycap-height: 46px !important; }
 }
 
@@ -262,30 +270,33 @@ body.kb-open .tool { min-height: 34px; }
   .header-line .date { white-space: nowrap; }
 }
 
-/* Phones held sideways: short keys so the worksheet stays visible */
+/* Phones held sideways: keep keys and buttons large enough to hit */
 @media (max-height: 500px) {
   body, body .ML__keyboard {
-    --keycap-height: 30px !important;
-    --keycap-font-size: 15px !important;
-    --keyboard-padding-top: 2px !important;
-    --keyboard-padding-bottom: 2px !important;
-    --keyboard-row-padding-top: 1px !important;
-    --keyboard-row-padding-bottom: 1px !important;
+    --keycap-height: 46px !important;
+    --keycap-font-size: 16px !important;
   }
-  body.kb-open .toolbar { padding: 2px 8px; }
-  body.kb-open .tool { min-height: 28px; font-size: 0.8rem; }
+  body.kb-open .toolbar { padding: 8px; }
+  body.kb-open .tool { min-height: 46px; }
 }
 
-/* Phones: one swipeable row of buttons instead of a tall block */
+/* Phones: one swipeable row of buttons, plus a More list for Print and Email */
 @media (max-width: 600px), (max-height: 500px) {
   body { padding: 8px 6px 90px; }
   .toolbar { padding: 8px 8px calc(8px + env(safe-area-inset-bottom)); }
-  .actions { flex-wrap: nowrap; overflow-x: auto; margin: 0; }
+  .toolbar-inner { display: flex; align-items: stretch; gap: 8px; }
+  .actions {
+    flex: 1; min-width: 0; flex-wrap: nowrap; overflow-x: auto; margin: 0;
+    /* fade shows that more buttons sit off to the side */
+    mask-image: linear-gradient(to right, #000 85%, transparent);
+  }
   .actions .tool { flex: none; }
+  .more-btn { display: flex; flex: none; align-self: center; }
   .paper { padding: 20px 12px 30px; }
   /* 16px stops iPhones zooming in when a box is tapped */
   dialog input, dialog select, .who { font-size: 16px !important; }
 }
+#moreList .tool { width: 100%; margin-top: 8px; }
 
 /* Never print the typing cursor or highlights (covers the browser's own Print menu too) */
 @media print {
