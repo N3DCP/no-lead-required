@@ -17,7 +17,7 @@ Created by Lucas Moeller with the assistance of generative AI.
 - Graph can use the current worksheet line, including fractions
 - Type math on top of a PDF worksheet, with Undo/Redo for those answers
 - Multiple saved worksheets, Undo/Redo and `.nlr` backup files
-- Print to PDF, then draft an email in your own mail app or share the file
+- Print to PDF, then email the work from your own email app
 - Your own keyboard shortcuts (works with Stream Deck hotkeys)
 - Screen reader names, keyboard access to the math keyboard, and phone layouts, including a More list for Print and Email
 
@@ -32,6 +32,7 @@ After that first online open, the installed desktop app works without internet, 
 - **Screen reader:** each math line is named, such as "Math line 1 of 2". Text announces whether the line is in text mode or math mode. Status messages speak new lines, Undo, graphs, and PDF opening.
 - **Graph:** put each equation on its own line in the Graph window. The current line is offered when Graph opens. Fractions such as `y = (1/2)x` work. Add another graph any time.
 - **PDF:** choose Open PDF, click where you want to answer, then Print / PDF. Undo and Redo cover PDF answers.
+- **Email:** enter the professor's address and choose Email PDF. On Chrome, Edge, and Safari, your email app opens with the PDF attached. The address is copied so you can paste it. Other browsers save the PDF and open a draft.
 - **Backups:** Worksheets, then Download backup file. The PDF file itself is not in the backup.
 
 ## Running it
@@ -54,13 +55,14 @@ Work is saved only in your browser. Clearing browser data erases it, so download
 - `script.js`: lines, keyboard, graphs, saving
 - `pdf-worksheet.js`: typing on PDFs
 - `shortcuts.js`: custom key bindings
+- `email.js`: makes the PDF and opens your email
 - `sw.js`: offline support
-- `vendor/`: MathLive and PDF.js, including fonts and PDF character maps
+- `vendor/`: MathLive, PDF.js, and the page drawing used for email PDFs
 
 ## Known limits
 - The PDF file itself is not stored in the browser or in backup files. Reopen the same PDF to see saved answers.
 - Opening the page by double-clicking `index.html` does not use the browser's saved offline copy. Keep the `vendor` folder beside the page.
-- Sending email is not automatic: you attach the PDF yourself.
+- A plain email link cannot carry a file. Chrome, Edge, and Safari can hand the PDF to your email app. Browsers that cannot do that save the PDF, and you attach it to the draft.
 
 ## Contributing
 Open an issue describing the problem or idea, then send a pull request.
@@ -73,6 +75,7 @@ Help is especially wanted with:
 ## Credits
 Math input by [MathLive](https://github.com/arnog/mathlive) (MIT License).
 PDF display by [PDF.js](https://github.com/mozilla/pdf.js) (Apache License 2.0).
+Email PDFs are drawn with [html2canvas](https://github.com/niklasvh/html2canvas) (MIT License).
 
 ## License
 Free to use, edit and share. Selling it or charging for access is not allowed.

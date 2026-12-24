@@ -814,55 +814,7 @@ customElements.whenDefined('math-field').then(() => {
     save();
   });
 
-  // Email: save a PDF, then open a draft (web pages cannot attach files)
-  const box = document.getElementById('emailBox');
-  const to = document.getElementById('emailTo');
-  const subject = document.getElementById('emailSubject');
-  document.getElementById('emailBtn').addEventListener('click', () => {
-    try { to.value = to.value || localStorage.getItem(KEY + '-prof') || ''; } catch (e) {}
-    // the subject follows the document title (the PDF's name when one is open)
-    subject.value = document.title.replace(' - ' + SITE_NAME, '') + ', ' + new Date().toLocaleDateString();
-    box.showModal();
-  });
-  document.getElementById('pdfStep').addEventListener('click', printPage);
-  const mailWith = document.getElementById('mailWith');
-  try { mailWith.value = localStorage.getItem(KEY + '-mail') || 'app'; } catch (e) {}
-  const note = 'Hello,\n\nMy math work is attached as a PDF.\n\nThank you';
-  // Keep the address and email choice for next time
-  const remember = () => {
-    try {
-      localStorage.setItem(KEY + '-prof', to.value);
-      localStorage.setItem(KEY + '-mail', mailWith.value);
-    } catch (e) {}
-  };
-
-  // Opens a draft in the user's own email. No server is involved.
-  document.getElementById('mailStep').addEventListener('click', () => {
-    if (!to.value || !to.checkValidity()) { alert("Enter your professor's email address"); return; }
-    remember();
-    const [who, su, body] = [to.value, subject.value, note].map(encodeURIComponent);
-    const links = {
-      gmail: `https://mail.google.com/mail/?view=cm&fs=1&to=${who}&su=${su}&body=${body}`,
-      school: `https://outlook.office.com/mail/deeplink/compose?to=${who}&subject=${su}&body=${body}`,
-      outlook: `https://outlook.live.com/mail/0/deeplink/compose?to=${who}&subject=${su}&body=${body}`
-    };
-    if (links[mailWith.value]) window.open(links[mailWith.value], '_blank', 'noopener');
-    else location.href = `mailto:${who.replace('%40', '@')}?subject=${su}&body=${body}`;
-  });
-
-  // Phones and some computers can hand a file straight to an email app
-  const probe = new File([''], 'a.pdf', { type: 'application/pdf' });
-  document.getElementById('shareRow').hidden = !navigator.canShare?.({ files: [probe] });
-  document.getElementById('shareStep').addEventListener('click', async () => {
-    const file = document.getElementById('shareFile').files[0];
-    if (!file) { alert('Choose your saved PDF first'); return; }
-    remember();
-    if (to.value) navigator.clipboard?.writeText(to.value).catch(() => {});
-    try { await navigator.share({ files: [file], title: subject.value, text: note }); }
-    catch (e) { if (e.name !== 'AbortError') alert('Sharing did not work. Use the draft button instead.'); }
-  });
-
-      // Saved worksheets, undo and redo
+      // Saved worksheets, undo and redo. Email lives in email.js.
       const STORE = KEY + '-sheets';
       // Everything on the current worksheet, as plain data
       const snapshot = () => ({ lines: lines().map(f => f.value), graphs: readGraphs().slice() });

@@ -42,24 +42,22 @@
   <div class="sr-only" id="say" role="status" aria-live="polite" aria-atomic="true"></div>
 
   <!-- Pop-up windows, opened from the bottom bar -->
-  <dialog id="emailBox" aria-label="Email your work">
+  <dialog id="emailBox" aria-labelledby="emailTitle">
     <form method="dialog">
-      <label>Professor's email <input type="email" id="emailTo"></label>
+      <h2 id="emailTitle">Email your work</h2>
+      <p class="hint" id="emailHint">The PDF is made on this device and handed to your email.</p>
+      <label>Professor's email <input type="email" id="emailTo" autocomplete="email"></label>
       <label>Subject <input type="text" id="emailSubject"></label>
-      <button class="tool" type="button" id="pdfStep">1. Save as PDF</button>
-      <label>Send with
-        <select id="mailWith" style="width:100%;padding:8px;margin:4px 0">
+      <label id="mailWithRow" hidden>Open the draft in
+        <select id="mailWith">
           <option value="app">My device's email app</option>
           <option value="gmail">Gmail</option>
           <option value="school">Outlook (school or work)</option>
           <option value="outlook">Outlook.com (personal)</option>
         </select>
       </label>
-      <button class="tool primary" type="button" id="mailStep">2. Open draft, then attach the PDF</button>
-      <div id="shareRow" hidden>
-        <label>Or pick the saved PDF to share it already attached <input type="file" id="shareFile" accept="application/pdf"></label>
-        <button class="tool" type="button" id="shareStep">Share PDF (copies the address to paste)</button>
-      </div>
+      <p class="hint" id="emailStatus" role="status"></p>
+      <button class="tool primary" type="button" id="mailStep" disabled>Preparing PDF…</button>
       <button class="tool">Close</button>
     </form>
   </dialog>
@@ -151,5 +149,6 @@
   <script src="script.js"></script>
   <script src="pdf-worksheet.js"></script>
   <script src="shortcuts.js"></script>
+  <script src="email.js"></script>
 </body>
 </html>
