@@ -13,7 +13,7 @@ Created by Lucas Moeller with the assistance of generative AI.
 - Column addition, subtraction, multiplication and long division
 - Graphs between typed lines of work, or on a PDF page: several equations per graph, points, inequalities and systems
 - Graph can use the current worksheet line, or the focused PDF answer, including fractions
-- Type math on top of a PDF worksheet, with Undo/Redo for those answers and graphs
+- Type math on top of a PDF worksheet with a mouse, touch, or only a keyboard, with Undo/Redo for those answers and graphs
 - Multiple saved worksheets, Undo/Redo and `.nlr` backup files
 - Print to PDF, then email the work from your own email app
 - Your own keyboard shortcuts
@@ -31,20 +31,31 @@ Open the live site in Chrome or Edge and choose Install (the icon in the address
 After that first online open, the installed desktop app works without internet, including math typing, graphs, and PDF worksheets.
 
 ## Using it
-- **New line:** press Enter. While a PDF is open, New line and Enter add an answer box on that PDF.
+- **New line:** press Enter. While a PDF is open, New line and Enter add an answer box on that PDF, clear of the answers and graphs already on the page. If a page has no room left, the worksheet says so.
 - **Symbols:** open Symbols, or press F2 on a math line, then use the arrow keys and Enter.
 - **Math keyboard:** on a tablet or desktop, the math keyboard starts open. On a phone, including a phone held sideways, it stays closed until you open Math keyboard. The same button closes it. While it is open, Tab from a math line moves to the keys. Use the arrow keys and Enter to insert a symbol. Shift+Tab returns to the line. Escape closes the keyboard. On a phone held sideways, the keyboard leaves the current line and the bar above it on screen. Extra key rows scroll, and the keys stay large.
 - **Spoken math:** a screen reader reads math as words. Longer fractions, roots and powers say where they end, so (x+1)/2 is "the fraction X plus 1 over 2. End fraction" and x + 1/2 is "X plus half". While you type, the line is not read again on each key. Move the cursor to hear it with the new math.
 - **Screen reader:** each math line is named, such as "Math line 1 of 2", and includes the spoken math. Text announces whether the line is in text mode or math mode. Enter speaks the new line. Tab reaches New line and a graph's Remove button. Opening or closing the math keyboard is announced.
-- **Graph:** put each equation on its own line in the Graph window. The current line is offered when Graph opens. Fractions such as `y = (1/2)x` work. Add another graph any time. While a PDF is open, Graph stays available, including in More on a phone. Focus an answer, then Graph. The graph is drawn on that PDF page. Drag it, or use Alt and the arrow keys, to move it. Remove graph takes it off the page.
+- **Graph:** put each equation on its own line in the Graph window. The current line is offered when Graph opens. Fractions such as `y = (1/2)x` work. Add another graph any time. While a PDF is open, Graph stays available, including in More on a phone. Focus an answer, then Graph. The graph is drawn on that PDF page. Drag it, or use Alt and the arrow keys, to move it. Remove graph takes it off the page. Backspace or Delete does the same while the graph is selected.
 - **PDF:** choose Open PDF, click where you want to answer, then Print / PDF. A PDF is a worksheet in PDF format, with the same tools as a typed worksheet. The header stays, so name, class, date, and the PDF name can still be set. New line adds an answer. Clear removes that PDF's answers and graphs, and Undo can bring them back. Copy copies the PDF answers. Undo and Redo cover PDF answers and graphs. Worksheets stays available while it is open, including in More on a phone. The PDF is listed with the other worksheets, and it can be opened again from Worksheets without choosing the file.
+- **PDF with only a keyboard:** Tab to Open PDF and press Enter. If the math keyboard is open, press Escape first. Once the PDF is open, start typing. The first key adds an answer on the page on screen.
+
+  | Key | What it does |
+  | --- | --- |
+  | Page Down, Page Up | Go to the next or previous page. A yellow outline shows the page. |
+  | Enter, or start typing | On a page, adds an answer to the part on screen. In an answer, Enter adds another one below it, or in the next clear place. |
+  | Up, Down, Space | On a page, scroll it. In an answer, Up and Down go to the answer before or after it, including on another page. |
+  | Tab, Shift+Tab | Move through the pages, answers, graphs, and buttons. |
+  | Alt and an arrow key | Move the selected answer or graph a little. Add Shift for a bigger step. |
+  | Backspace or Delete | In an empty answer, or on a graph, removes it. To empty an answer first, press Ctrl+A (Command+A on a Mac), then Backspace. |
+
 - **Email:** enter the professor's address and choose Email PDF. On Chrome, Edge, and Safari, your email app opens with the PDF attached. The address is copied so you can paste it. Other browsers save the PDF and open a draft.
 - **Appearance:** theme, background color, and worksheet color.
 - **Stream Deck (optional):** the worksheet, math keyboard, PDF answers, and shortcuts work with no Stream Deck installed and with no profile loaded. If you have a Stream Deck, you can load a profile from the `stream-deck` folder. The profiles are an optional download beside the app. The page does not install Stream Deck software, a plugin, or the profile.
   1. Download `stream-deck/No-Lead-Required-15-key.streamDeckProfile` for a 15-key Stream Deck, or `stream-deck/No-Lead-Required-XL.streamDeckProfile` for a Stream Deck XL.
   2. In the Stream Deck app, open Profiles, then Import, and choose that file. You can also double-click the file.
   3. Open the imported profile. The first page shows the same tabs as the math keyboard: Algebra, Calculus, 123, abc, and Greek. Each later page keeps those tabs on the bottom row.
-  4. Click a math line or a PDF answer, then press a key. The key types that symbol into the selected box. Leave the built-in shortcuts unchanged, because the profile sends those keys.
+  4. Click a math line or a PDF answer, or go to a PDF page with Page Down, then press a key. The key types that symbol into the selected box, or into a new answer on that page. Leave the built-in shortcuts unchanged, because the profile sends those keys.
   If a tab has more keys than the deck, use Next and Prev on that tab. A regular keyboard and the on-screen math keyboard still work if the profile is not loaded.
 - **Backups:** Worksheets, then Download backup file. The file includes a checksum, the PDF files that were opened, and their answers and graphs. If a backup is damaged, restore keeps every worksheet, PDF file, PDF answer, PDF graph, shortcut, and setting that can still be read, and says what was skipped. Worksheets already saved stay. Restore puts those PDFs back and opens them with the saved answers and graphs. If a saved worksheet cannot be read, the previous good copy opens when there is one.
 

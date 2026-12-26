@@ -84,6 +84,7 @@
 
   // The math line or PDF answer that should receive a symbol.
   // A focused math box wins. Otherwise use the selected box, unless a text field is focused.
+  // A PDF with no answer selected has no target, so typing never changes an answer nobody chose.
   function mathTarget() {
     const focused = document.activeElement;
     if (focused?.tagName === 'MATH-FIELD') return focused;
@@ -92,22 +93,23 @@
     if (inTextEntry(focused)) return null;
     if (document.querySelector('dialog[open]')) return null;
     if (document.body.classList.contains('pdf-open')) {
-      if (typeof active !== 'undefined' && active?.isConnected && active.closest?.('#pdfPages')) return active;
-      return document.querySelector('#pdfPages math-field');
+      // Typing on a page starts a new answer there, even if an answer on another page is still selected
+      if (focused?.matches?.('.page canvas')) return null;
+      return typeof active !== 'undefined' && active?.isConnected && active.closest?.('#pdfPages') ? active : null;
     }
     if (typeof active !== 'undefined' && active?.tagName === 'MATH-FIELD' && active.isConnected) return active;
     return typeof lastLine === 'function' ? lastLine() : null;
   }
 
-  // While a PDF is open with no answer yet, make one so a symbol has a place to land
+  // True when a key press may start a new answer on the open PDF
+  function canStartAnswer() {
+    return document.body.classList.contains('pdf-open') && !!window.pdfApi?.addAnswer
+      && !inTextEntry(document.activeElement) && !document.querySelector('dialog[open]');
+  }
+
+  // While a PDF is open with no answer selected, make one so a symbol has a place to land
   function ensureMathTarget() {
-    let field = mathTarget();
-    if (field) return field;
-    if (inTextEntry(document.activeElement) || document.querySelector('dialog[open]')) return null;
-    if (document.body.classList.contains('pdf-open') && window.pdfApi?.addAnswer) {
-      return window.pdfApi.addAnswer();
-    }
-    return null;
+    return mathTarget() || (canStartAnswer() ? window.pdfApi.addAnswer() : null);
   }
 
   // Insert a symbol into the current math line or PDF answer box
@@ -165,7 +167,8 @@
       opt.setAttribute('role', 'option');
       opt.id = 'symbol-' + i;
       opt.textContent = name;
-      opt.addEventListener('click', () => { chosen = i; insertNamed(name); symbolsBox.close(); });
+      // Close first, because nothing is typed into the page while a window is open
+      opt.addEventListener('click', () => { chosen = i; symbolsBox.close(); insertNamed(name); });
       return opt;
     }));
     markChosen();
@@ -198,8 +201,8 @@
     else if (e.key === 'End') { e.preventDefault(); chosen = SYMBOLS.length - 1; markChosen(); }
     else if (e.key === 'Enter') {
       e.preventDefault();
-      insertNamed(SYMBOLS[chosen][0]);
       symbolsBox.close();
+      insertNamed(SYMBOLS[chosen][0]);
     }
   });
   // Record the keys pressed in the first box
@@ -221,7 +224,7 @@
   window.addEventListener('keydown', e => {
     const focusedMath = document.activeElement?.tagName === 'MATH-FIELD'
       || document.activeElement?.closest?.('math-field');
-    if (e.key === 'F2' && (focusedMath || mathTarget())) {
+    if (e.key === 'F2' && (focusedMath || mathTarget() || canStartAnswer())) {
       e.preventDefault();
       mathTarget()?.focus();
       document.getElementById('symbolsBtn').click();
@@ -229,7 +232,7 @@
     }
     const name = lookup(combo(e));
     if (name) {
-      if (!focusedMath && !mathTarget() && !(document.body.classList.contains('pdf-open') && !inTextEntry(document.activeElement))) return;
+      if (!focusedMath && !mathTarget() && !canStartAnswer()) return;
       if (inTextEntry(document.activeElement) || document.querySelector('dialog[open]')) return;
       e.preventDefault();
       e.stopImmediatePropagation();
@@ -241,6 +244,9 @@
     if (e.ctrlKey || e.metaKey || e.altKey) return;
     const button = document.activeElement?.tagName === 'BUTTON';
     if (button && (e.key === 'Enter' || e.key === ' ')) return;
+    // Space scrolls a focused PDF page, and Backspace removes a focused PDF graph
+    if (e.key === ' ' && document.activeElement?.matches?.('.page canvas')) return;
+    if (e.key === 'Backspace' && document.activeElement?.matches?.('.pdf-graph')) return;
     if (e.key === 'Backspace') {
       const field = mathTarget();
       if (!field) return;

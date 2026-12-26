@@ -19,6 +19,7 @@
   let storeKey = '';
   let sheetTitle = '';                 // tab title to restore on close
   let loading = false;                 // true while Undo or restore is putting answers back
+  let lastPage = null;                 // page that last had focus, until the person scrolls away by mouse or touch
   let saveFailed = false;
 
   // Current answer boxes, as plain data
@@ -119,9 +120,60 @@
     fig.style.top = top + '%';
   }
 
-  // The page on screen, used when Graph is opened with no answer focused
+  // The page new work goes on: the one last focused if it is still on screen, or the first one on screen.
+  // Two pages can be on screen at once, so position alone would pick the wrong one for a keyboard user.
   function visiblePage() {
+    if (lastPage?.isConnected) {
+      const r = lastPage.getBoundingClientRect();
+      if (r.bottom > 120 && r.top < holder.parentNode.getBoundingClientRect().bottom) return lastPage;
+    }
     return [...holder.children].find(p => p.getBoundingClientRect().bottom > 120) || holder.lastElementChild;
+  }
+  const pageImage = page => page.querySelector('canvas');
+
+  // MathLive keeps focusin from bubbling, so listen on the way down
+  holder.addEventListener('focusin', e => {
+    lastPage = e.target.closest('.page');
+    const el = e.target;
+    const isPage = el === pageImage(lastPage);
+    // A click on a page must not scroll it, or the answer lands in the wrong place
+    if (isPage && !el.matches(':focus-visible')) return;
+    // MathLive scrolls back to the answer a key press is leaving, so check after it is done
+    setTimeout(() => {
+      if (document.activeElement !== el) return;
+      const view = holder.parentNode.getBoundingClientRect();
+      const r = el.getBoundingClientRect();
+      if (isPage && (r.top > view.top + view.height / 2 || r.bottom < view.top + view.height / 4)) {
+        el.scrollIntoView({ block: 'start' });
+      } else if (r.bottom < view.top || r.top > view.bottom) el.scrollIntoView({ block: 'nearest' });
+    }, 0);
+  }, true);
+  ['wheel', 'touchmove'].forEach(type => holder.addEventListener(type, () => { lastPage = null; }, { passive: true }));
+
+  // Page Down and Page Up go to the next or previous page. Enter on a page adds an answer there.
+  document.addEventListener('keydown', e => {
+    if (!document.body.classList.contains('pdf-open') || document.querySelector('dialog[open]')) return;
+    if (e.ctrlKey || e.altKey || e.metaKey || e.shiftKey || e.target.closest?.('input, textarea, select')) return;
+    const step = { PageDown: 1, PageUp: -1 }[e.key];
+    if (step) {
+      const pages = [...holder.children];
+      const at = pages.indexOf(visiblePage());
+      const page = pages[at + step] || pages[at];
+      // Let go of the answer on the page being left, so the toolbar acts on this page
+      active = null;
+      page.scrollIntoView({ block: 'start' });
+      pageImage(page).focus({ preventScroll: true });
+    } else if (e.key === 'Enter' && e.target.matches?.('.page canvas')) {
+      addAnswer();
+    } else return;
+    e.preventDefault();
+    e.stopPropagation();
+  }, true);
+
+  // Alt and an arrow key move an answer or graph. Shift takes bigger steps, so crossing a page is not dozens of presses.
+  function moveStep(e) {
+    const move = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
+    return e.altKey && move ? move.map(n => n * (e.shiftKey ? 10 : 1)) : null;
   }
 
   // Hidden worksheet lines can keep the math keyboard, so release them first
@@ -129,7 +181,7 @@
     document.querySelectorAll('#sheet math-field').forEach(f => f.blur());
   }
 
-  // Create an answer box; Alt+arrows move it
+  // Create an answer box; Alt+arrows move it, and Backspace or Delete removes it once it is empty
   function addBox(page, x, y, value = '') {
     const f = document.createElement('math-field');
     page.appendChild(f);
@@ -165,17 +217,20 @@
       return run(sel, ...rest);
     };
     f.addEventListener('keydown', e => {
-      const move = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
-      if (e.altKey && move) {
+      const move = moveStep(e);
+      if (move) {
         place(f, Number(f.dataset.x) + move[0], Number(f.dataset.y) + move[1]);
+        f.scrollIntoView({ block: 'nearest' });
       } else if (e.key === 'Enter' && f.mode !== 'latex') {
         // Enter adds another answer, the same way it adds a line on a typed worksheet
         addAnswer(f);
         e.preventDefault();
         e.stopPropagation();
         return;
-      } else if (e.key === 'Backspace' && f.value === '') {
+      } else if ((e.key === 'Backspace' || e.key === 'Delete') && f.value === '') {
         f.remove();
+        // Stay on this page. Moving to another answer would let a held Backspace erase that one too.
+        pageImage(page).focus({ preventScroll: true });
         announce('Answer box removed');
       } else return;
       e.preventDefault();
@@ -184,7 +239,9 @@
     }, { capture: true });
     // Arrow keys move between answers on this PDF, the same way they move between typed lines
     f.addEventListener('move-out', e => {
-      const boxes = [...holder.querySelectorAll('math-field')];
+      // Reading order, because answers can be added or moved in any order
+      const boxes = [...holder.querySelectorAll('math-field')].sort((a, b) =>
+        a.parentNode.dataset.page - b.parentNode.dataset.page || a.dataset.y - b.dataset.y || a.dataset.x - b.dataset.x);
       const d = e.detail.direction;
       const back = d === 'upward' || d === 'backward';
       const target = boxes[boxes.indexOf(f) + (back ? -1 : 1)];
@@ -224,33 +281,42 @@
     }
   }
 
-  // Pick a clear place for a new answer. Prefer just below the box Enter came from.
-  // The reserved space is wide enough for a short equation, and it stays off
-  // answers, graphs, captions, Remove buttons, and the printed words.
-  function clearSpot(page, after) {
-    const w = 24, h = 6;
-    const fits = (x, y) => x >= 2 && y >= 2 && x + w <= 98 && y + h <= 96
-      && !coversWork(page, { x, y, w, h })
-      && !spotTaken(page, x, y, w, h);
-    if (after) {
-      const x = Math.min(74, Math.max(2, Number(after.dataset.x) || 8));
-      const y = Math.min(90, (Number(after.dataset.y) || 0) + 7);
-      if (fits(x, y)) return { x, y };
-    }
-    // Stay off a row that already has assignment text, so the box does not sit on the words.
-    const rowHasInk = y => spotTaken(page, 4, y, 90, h);
-    for (let y = 8; y <= 90; y += 2) {
-      if (rowHasInk(y)) continue;
-      for (let x = 4; x <= 74; x += 3) {
-        if (fits(x, y)) return { x, y };
+  // Pick a clear place for "box", a new answer. Prefer just below the answer Enter came from,
+  // then look down the page from there, or from "top", before going back to the start.
+  // Returns null when answers and graphs fill the page.
+  function clearSpot(page, box, after, top = 0) {
+    const size = boxOnPage(page, box);
+    // Wide enough for a short equation. Touch buttons can make a box much taller than its text.
+    const w = Math.max(24, size.w), h = Math.max(6, size.h);
+    const near = after && {
+      x: Math.min(74, Math.max(2, Number(after.dataset.x) || 8)),
+      y: Math.min(90, (Number(after.dataset.y) || 0) + Math.max(7, boxOnPage(page, after).h + 1.1))
+    };
+    const start = near ? near.y : top;
+    const rows = Array.from({ length: 42 }, (_, i) => 8 + i * 2);
+    const order = [...rows.filter(y => y >= start), ...rows.filter(y => y < start)];
+    const find = (w, h, { offWords, offTextRows }) => {
+      // The math sits in the middle of the box, so only that band has to miss the printed words
+      const onWords = (x, y, wide) => spotTaken(page, x, y + (h - 6) / 2, wide, 6);
+      const fits = (x, y) => x >= 2 && y >= 2 && x + w <= 98 && y + h <= 96
+        && !coversWork(page, { x, y, w, h }, box)
+        && !(offWords && onWords(x, y, w));
+      if (near && fits(near.x, near.y)) return near;
+      for (const y of order) {
+        // Stay off a row that already has assignment text, so the box does not sit on the words.
+        if (offTextRows && onWords(4, y, 90)) continue;
+        for (let x = 4; x + w <= 98; x += 3) {
+          if (fits(x, y)) return { x, y };
+        }
       }
-    }
-    for (let y = 8; y <= 90; y += 2) {
-      for (let x = 4; x <= 74; x += 3) {
-        if (fits(x, y)) return { x, y };
-      }
-    }
-    return { x: 8, y: 84 };
+      return null;
+    };
+    // A crowded or scanned page may have no blank paper left. Then cover the page picture,
+    // but never an answer or graph.
+    return find(w, h, { offWords: true, offTextRows: true })
+      || find(w, h, { offWords: true })
+      || find(w, h, {})
+      || find(size.w, size.h, {});
   }
 
   // Add an answer on the page on screen. New line and Enter use this while a PDF is open.
@@ -259,8 +325,22 @@
       ? after.parentNode
       : visiblePage();
     if (!page) return null;
-    const spot = clearSpot(page, after);
-    const box = addBox(page, spot.x, spot.y);
+    // On a page reached with the keyboard, start from the part that is on screen
+    let top = 0;
+    if (document.activeElement === pageImage(page)) {
+      const r = page.getBoundingClientRect();
+      top = (holder.parentNode.getBoundingClientRect().top - r.top) / r.height * 100;
+    }
+    const box = addBox(page, 0, 0);
+    const spot = clearSpot(page, box, after, top);
+    if (!spot) {
+      box.remove();
+      announce('No clear space left on this page. Move or delete an answer first.');
+      return null;
+    }
+    place(box, spot.x, spot.y);
+    // A new box takes focus a moment later. Leave the page now, or each quick key would start another answer.
+    pageImage(page).blur();
     go(box);
     saveBoxes();
     announce('Answer box added');
@@ -308,6 +388,8 @@
       e.stopPropagation();
       const gone = describe(g);
       fig.remove();
+      // detail is 0 when the button was pressed from the keyboard, which would otherwise lose its place
+      if (e.detail === 0) pageImage(page).focus({ preventScroll: true });
       saveBoxes();
       announce(gone + ' removed');
     });
@@ -338,12 +420,14 @@
       fig.addEventListener('pointercancel', up);
     });
     fig.addEventListener('keydown', e => {
-      const move = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
-      if (e.altKey && move) {
+      const move = moveStep(e);
+      if (move) {
         placeGraph(fig, Number(fig.dataset.x) + move[0], Number(fig.dataset.y) + move[1]);
+        fig.scrollIntoView({ block: 'nearest' });
       } else if ((e.key === 'Backspace' || e.key === 'Delete') && document.activeElement === fig) {
         const gone = describe(g);
         fig.remove();
+        pageImage(page).focus({ preventScroll: true });
         announce(gone + ' removed');
       } else return;
       e.preventDefault();
@@ -405,10 +489,17 @@
   // Put saved answers and graphs back onto the open pages
   function applyBoxes(saved) {
     const work = pdfWorkFrom(saved);
+    // Every box is rebuilt, so remember which answer was selected. Typing then carries on in it.
+    const before = [...holder.querySelectorAll('math-field')];
+    const at = before.indexOf(active);
+    const { page, x, y } = at < 0 ? {} : snapshotBoxes()[at];
     loading = true;
     holder.querySelectorAll('math-field, figure.pdf-graph').forEach(el => el.remove());
     work.boxes.forEach(b => holder.children[b.page - 1] && addBox(holder.children[b.page - 1], b.x, b.y, b.value));
     work.graphs.forEach(g => holder.children[g.page - 1] && mountGraph(holder.children[g.page - 1], g.x, g.y, g));
+    const now = [...holder.querySelectorAll('math-field')];
+    const same = snapshotBoxes().findIndex(b => b.page === page && b.x === x && b.y === y);
+    active = now[same] || (now.length === before.length && now[at]) || null;
     saveBoxes();
     loading = false;
   }
@@ -556,6 +647,7 @@
     const heading = document.getElementById('docTitle');
     if (heading) heading.value = file.name.replace(/\.pdf$/i, '') || 'PDF worksheet';
     active = null;
+    lastPage = null;
     // Reopening the same file finds this hash. The bytes themselves are kept in IndexedDB.
     storeKey = answerKey;
     const warning = await rememberPdf(file.name || 'worksheet.pdf', data);
