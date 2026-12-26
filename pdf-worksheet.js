@@ -20,7 +20,8 @@
   let sheetTitle = '';                 // tab title to restore on close
   let loading = false;                 // true while Undo or restore is putting answers back
   let lastPage = null;                 // page that last had focus, until the person scrolls away by mouse or touch
-  let saveFailed = false;
+  let saveFailed = false;              // true once the person has been told
+  let saveWarning = null;
 
   // Current answer boxes, as plain data
   function snapshotBoxes() {
@@ -66,10 +67,15 @@
     try {
       localStorage.setItem(storeKey, JSON.stringify(snapshot()));
       saveFailed = false;
+      clearTimeout(saveWarning);
     } catch (e) {
-      // Every key saves, so say this once until a save works again
-      if (!saveFailed) announce('Could not save. Print to PDF before closing.');
-      saveFailed = true;
+      // Every key saves, and the next key cuts off speech. So wait for a pause in typing,
+      // then say this once until a save works again.
+      clearTimeout(saveWarning);
+      if (!saveFailed) saveWarning = setTimeout(() => {
+        saveFailed = true;
+        announce('Could not save. Print to PDF before closing.');
+      }, 1000);
     }
     if (!loading) document.dispatchEvent(new Event('nlr-pdf-changed'));
   }

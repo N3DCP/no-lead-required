@@ -43,7 +43,7 @@ After that first online open, the installed desktop app works without internet, 
   | Key | What it does |
   | --- | --- |
   | Page Down, Page Up | Go to the next or previous page. A yellow outline shows the page. |
-  | Enter, or start typing | On a page, adds an answer to the part on screen. In an answer, Enter adds another one below it, or in the next clear place. |
+  | Enter, or start typing | On a page, adds an answer to the part on screen. In an answer, Enter adds another one below it, or in the next clear place. With a screen reader, use Enter on a page, because letters can be the screen reader's own commands. |
   | Up, Down, Space | On a page, scroll it. In an answer, Up and Down go to the answer before or after it, including on another page. |
   | Tab, Shift+Tab | Move through the pages, answers, graphs, and buttons. |
   | Alt and an arrow key | Move the selected answer or graph a little. Add Shift for a bigger step. |

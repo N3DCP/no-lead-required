@@ -407,9 +407,13 @@ function fillGraphFromLine() {
     box.value = plain;
   } catch (e) {
     box.value = '';
-    announce(pdfOpen()
+    const note = pdfOpen()
       ? 'The current answer is not a complete equation yet'
-      : 'The current line is not a complete equation yet');
+      : 'The current line is not a complete equation yet';
+    if (graphBox.open) { announce(note); return; }
+    // Orca can miss a message while a window is opening, but it always reads the box that gets focus
+    box.setAttribute('aria-description', note);
+    box.addEventListener('blur', () => box.removeAttribute('aria-description'), { once: true });
   }
 }
 // The Graph window talks about a typed line, or about the focused PDF answer
