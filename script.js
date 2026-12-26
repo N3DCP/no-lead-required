@@ -89,6 +89,14 @@ function nameMathField(field) {
   tidyMathChrome(field);
 }
 
+// A screen reader reads the whole name again each time it changes, so the name is not
+// updated while typing. It catches up on the next cursor key, or on leaving the box.
+const nameTypedMath = e => nameMathField(e.target?.closest?.('math-field'));
+document.addEventListener('focusout', nameTypedMath, true);
+document.addEventListener('keyup', e => {
+  if (/^(Arrow|Home|End|Tab)/.test(e.key)) nameTypedMath(e);
+}, true);
+
 // Refresh every worksheet line name after a line is added or removed
 function refreshLineLabels() {
   lines().forEach(nameMathField);
@@ -416,8 +424,9 @@ function setGraphCopy() {
 }
 document.getElementById('graphBtn').addEventListener('click', () => {
   setGraphCopy();
-  fillGraphFromLine();
+  // Fill it once it is open. Orca loses its place if a box changes in a window that is still closed.
   graphBox.showModal();
+  fillGraphFromLine();
 });
 useLineBtn.addEventListener('click', fillGraphFromLine);
 // Check the typed equation, then add the graph on the PDF page or under the current typed line
@@ -456,19 +465,89 @@ document.getElementById('plotBtn').addEventListener('click', () => {
   setTimeout(() => go(lines()[g.after]), 0);
 });
 
-// Spoken form of a math line, such as "x squared plus 1"
-function spokenMath(field) {
-  if (!field || typeof field.getValue !== 'function') return '';
-  try { return String(field.getValue('spoken-text') || '').replace(/\s+/g, ' ').trim(); }
-  catch (e) { return ''; }
+// Mark where fractions, roots and powers end, so (a/b)/c and a/(b/c) do not sound the same.
+// MathLive says "End fraction" and "End square root" only when a part holds more than one
+// item, so an empty {} is added as a second item. It never says where a power ends.
+function markGroups(latex, nested = false) {
+  let out = '', i = 0;
+  const readGroup = () => {
+    const start = i + 1;
+    let depth = 0;
+    do {
+      if (latex[i] === '\\') i++;
+      else if (latex[i] === '{') depth++;
+      else if (latex[i] === '}') depth--;
+      i++;
+    } while (depth && i < latex.length);
+    return latex.slice(start, i - 1);
+  };
+  while (i < latex.length) {
+    const head = /^(\\frac|\\sqrt(\[[^\]]*\])?|\^)(?=\{)/.exec(latex.slice(i))?.[0];
+    if (!head) {
+      const size = latex[i] === '\\' ? 2 : 1;       // keep \{ and \} out of the brace count
+      out += latex.slice(i, i + size);
+      i += size;
+      continue;
+    }
+    i += head.length;
+    const parts = [readGroup()];
+    if (head === '\\frac' && latex[i] === '{') parts.push(readGroup());
+    if (head === '^') {
+      // One symbol needs no end mark, MathLive already closes a number with "power",
+      // and the top of a sum or integral is a limit
+      const short = /^(\\?[a-zA-Z]+|\\frac\d\d|\\placeholder\{\}|\d.*|\W?)$/.test(parts[0]);
+      const limit = /\\(sum|prod|int)\s*(_(\{([^{}]|\{[^{}]*\})*\}|[^{]))?$/.test(out);
+      out += '^{' + markGroups(parts[0]) + (short || limit ? '' : '\\text{. End power}') + '}';
+    } else {
+      const long = nested || parts.some(part => /\\frac|\\sqrt/.test(part));
+      out += head + parts.map(part => '{' + markGroups(part, true) + (long ? '{}' : '') + '}').join('');
+    }
+  }
+  return out;
 }
 
+// Spoken form of LaTeX, such as "x squared plus 1". The words come from MathLive.
+function spokenLatex(latex) {
+  // MathLive says nothing for these, so x ≠ 3 would be read as "x 3" and a system as silence
+  const readable = String(latex || '')
+    .replace(/\\neq?(?![a-zA-Z])/g, '\\text{ not equal to }')
+    .replace(/\\(underline|overline)(?=\{)/g, '')
+    .replace(/\\begin\{cases\}/g, '\\begin{array}{l}').replace(/\\end\{cases\}/g, '\\end{array}');
+  try {
+    return MathLive.convertLatexToSpeakableText(markGroups(readable))
+      .replace(/(\S)(?=(Open|Close|Vertical) )/g, '$1 ')
+      .replace(/\s+/g, ' ').replace(/ (?=[.,;])/g, '').replace(/\.{2,}/g, '.').trim();
+  } catch (e) { return ''; }
+}
+const spokenMath = field => spokenLatex(field?.value);
+
+// MathLive copies the selected math into its hidden typing box as LaTeX, and a screen reader
+// reads that box. The LaTeX there is never used: copying reads the math itself.
+document.addEventListener('selection-change', e => {
+  const sink = e.target.shadowRoot?.querySelector('[part="keyboard-sink"]');
+  if (!sink?.textContent) return;
+  sink.textContent = spokenLatex(e.target.getValue(e.target.selection, 'latex'));
+  getSelection().selectAllChildren(sink);
+}, true);
+
 // Speak a message to screen reader users
+let sayTimer = null;
 function announce(message) {
+  clearTimeout(sayTimer);
+  // A focus change makes a screen reader drop a waiting message, so let focus settle first
+  sayTimer = setTimeout(() => {
+    const box = document.getElementById('say');
+    // Never blank the box first: Orca can catch it empty and then skip the message.
+    // The added space makes a repeated message count as a change.
+    box.textContent = box.textContent === message ? message + '\u00a0' : message;
+  }, 250);
+}
+// An open dialog hides the rest of the page from screen readers, so the message box has to be
+// inside it. Dropping the old message keeps it from being read again after the move.
+function moveSay() {
   const box = document.getElementById('say');
   box.textContent = '';
-  // Wait a moment so the live region change is noticed even if focus also moves
-  setTimeout(() => { box.textContent = message; }, 80);
+  (document.querySelector('dialog[open]') || document.body).append(box);
 }
 
 // Text version of a graph, for its caption and screen readers
@@ -506,11 +585,7 @@ function addLine(after, value = '') {
     // Mouse keys type through the keyboard connection, which drops when focus moves
     if (window.mathVirtualKeyboard?.visible) window.mathVirtualKeyboard.connect();
   });
-  f.addEventListener('input', () => {
-    // Keep the spoken name in step with the math that was just typed
-    nameMathField(f);
-    save();
-  });
+  f.addEventListener('input', save);
 
   // Add row on a long-division template inserts a full step, even if the cursor is inside a cell
   const run = f.executeCommand.bind(f);
@@ -700,6 +775,7 @@ customElements.whenDefined('math-field').then(() => {
       }
     });
     dialog.addEventListener('close', () => {
+      moveSay();
       // Leave focus alone when the page already moved it, such as onto a new line after Draw graph
       const active = document.activeElement;
       const lost = !active || active === document.body || dialog.contains(active);
@@ -710,7 +786,8 @@ customElements.whenDefined('math-field').then(() => {
   const openDialog = HTMLDialogElement.prototype.showModal;
   HTMLDialogElement.prototype.showModal = function () {
     dialogOpener = document.activeElement;
-    return openDialog.call(this);
+    openDialog.call(this);
+    moveSay();
   };
 
   // One keyboard: our math tabs, then MathLive's numbers, letters and Greek
@@ -1041,7 +1118,7 @@ customElements.whenDefined('math-field').then(() => {
     }
     // Send the command to the math line. The keyboard ignores commands after a key takes focus.
     if (command && field) field.executeCommand(command);
-    // Speak the key and the math now on the line, because the line itself may still show LaTeX
+    // Speak the key and the math now on the line
     const spoken = field ? spokenMath(field) : '';
     announce(spoken ? label + '. ' + spoken : label);
     // Stay on the key so the next symbol can be chosen without leaving the keyboard
@@ -1398,6 +1475,7 @@ customElements.whenDefined('math-field').then(() => {
         // Saved PDFs are listed so one can be opened again without the file picker
         window.pdfApi?.refreshSavedPdfs?.();
         document.getElementById('sheetBox').showModal();
+        announce(document.getElementById('saveStatus').textContent);
       });
       pick.addEventListener('change', async () => {
         flush();
@@ -1695,6 +1773,7 @@ customElements.whenDefined('math-field').then(() => {
           if (!confirm(note + 'Restore ' + found.length + ' worksheet(s)?' + skipNote
               + ' Current worksheets stay.' + replaceNote)) {
             if (status) status.textContent = 'Restore cancelled. Nothing was changed.';
+            announce('Restore cancelled. Nothing was changed.');
             return;
           }
 
@@ -1762,7 +1841,6 @@ customElements.whenDefined('math-field').then(() => {
           const done = note + 'Restored ' + found.length + ' worksheet(s).' + skipNote
             + ' Pick one from the list.' + pdfNote;
           if (status) status.textContent = done;
-          announce(done);
           alert(done);
         } catch (err) {
           if (before) {
