@@ -441,6 +441,8 @@ document.getElementById('plotBtn').addEventListener('click', () => {
     if (!fig) { alert('Could not draw that graph on the PDF'); return; }
     announce(describe(g) + ' added');
     graphBox.close();
+    // The graph could not take focus behind the open window. Now Alt and the arrow keys can move it.
+    fig.focus();
     return;
   }
   // put the graph under the current line and carry on below it
@@ -858,12 +860,8 @@ customElements.whenDefined('math-field').then(() => {
     btn.setAttribute('aria-label', text ? 'Switch to math' : 'Switch to text');
   }
   document.getElementById('textBtn').addEventListener('click', () => {
-    // A PDF can open with no answer focused. Use the last answer, or add one, so Text still works.
-    if (document.body.classList.contains('pdf-open') && !(active && active.isConnected && active.closest?.('#pdfPages'))) {
-      const box = document.querySelector('#pdfPages math-field');
-      if (box) go(box);
-      else window.pdfApi?.addAnswer?.();
-    }
+    // A PDF can open with no answer selected. Add one, so Text still works.
+    if (pdfOpen() && !focusedPdfAnswer() && !window.pdfApi?.addAnswer?.()) return;
     if (!active) return;
     active.focus();
     active.executeCommand(['switchMode', active.mode === 'text' ? 'math' : 'text']);
@@ -1002,8 +1000,8 @@ customElements.whenDefined('math-field').then(() => {
   function pressKeyboardItem(el) {
     const kb = window.mathVirtualKeyboard;
     // While a PDF is open, type into the PDF answer. Never fall back to the hidden typed line.
-    const field = document.body.classList.contains('pdf-open')
-      ? (active && active.isConnected && active.closest?.('#pdfPages') ? active : document.querySelector('#pdfPages math-field'))
+    let field = pdfOpen()
+      ? focusedPdfAnswer()
       : (active && active.tagName === 'MATH-FIELD' ? active : lastLine());
     const pos = field && typeof field.position === 'number' ? field.position : null;
     const label = keyLabel(el);
@@ -1039,6 +1037,8 @@ customElements.whenDefined('math-field').then(() => {
       }
       if (cap) command = keyCommand(cap);
     }
+    // A PDF with no answer selected gets a new one for this symbol
+    if (command && !field && pdfOpen()) field = window.pdfApi?.addAnswer?.();
     // Send the command to the math line. The keyboard ignores commands after a key takes focus.
     if (command && field) field.executeCommand(command);
     // Speak the key and the math now on the line, because the line itself may still show LaTeX
@@ -1066,15 +1066,17 @@ customElements.whenDefined('math-field').then(() => {
     }
   }
 
-  // Escape closes the math keyboard even if focus is not on a key
+  // Escape closes the math keyboard even if focus is not on a key.
+  // Take the key before MathLive does. It would also switch the line to LaTeX, where Tab cannot leave the line.
   document.addEventListener('keydown', e => {
     if (e.key !== 'Escape' || !window.mathVirtualKeyboard?.visible) return;
     if (document.querySelector('dialog[open]')) return;
     e.preventDefault();
+    e.stopPropagation();
     hideMathKeyboard();
     active?.focus();
     announce('Math keyboard closed');
-  });
+  }, true);
 
   // While the math keyboard is open, Tab from a math line goes to its keys
   document.addEventListener('keydown', e => {
