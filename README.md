@@ -3,7 +3,7 @@
 A continuous math worksheet for typing algebra and calculus work instead of handwriting it.
 Created by Lucas Moeller with the assistance of generative AI.
 
-**Try it:** https://n3dcp.github.io/no-lead-required/
+**Try it:** https://noleadrequired.com
 
 ![A worksheet with a typed equation and the Algebra math keyboard open](docs/screenshots/worksheet-keyboard.png)
 
