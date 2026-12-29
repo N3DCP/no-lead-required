@@ -120,6 +120,7 @@ Work is saved only in your browser. Worksheet text stays in the browser's small 
 - `icon-192.png` and `icon-512.png`: app icons
 - `docs/screenshots/`: pictures used in this README
 - `stream-deck/`: optional Stream Deck profiles. The website does not load these files.
+- `tests/`: automated tests for the backup code, run with `node --test`. The website does not load these files.
 - `vendor/mathlive/`: MathLive math fields, fonts, and key sounds
 - `vendor/pdfjs/`: PDF.js, used to draw PDF worksheets
 - `vendor/html2canvas/`: page drawing used when Email makes a PDF
