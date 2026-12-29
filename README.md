@@ -41,7 +41,7 @@ This project treats accessibility as part of the product, not an extra:
 - **No account.** There is no sign-in and no server that stores student work.
 - **Data stays on the device.** Worksheets, PDF files, shortcuts, and settings are saved in the browser. Clearing browser data erases them, so download backups.
 
-Help with NVDA, VoiceOver, phone, and tablet testing is especially welcome. See [CONTRIBUTING.md](CONTRIBUTING.md).
+These still need checking by people who use them every day. See [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Install as an app
 
@@ -132,9 +132,9 @@ Work is saved only in your browser. Worksheet text stays in the browser's small 
 
 ## Contributing
 
-New contributors are welcome. Read [CONTRIBUTING.md](CONTRIBUTING.md) for setup, manual testing, coding style, the accessibility checklist, and how to open a pull request.
+The most useful help is testing by people: with a screen reader, a phone or tablet, switch or voice control, or a real assignment. You do not need to write code. Try the site, then send a [test report](https://github.com/N3DCP/no-lead-required/issues/new?template=test_report.md).
 
-Look for issues labeled [`good first issue`](https://github.com/N3DCP/no-lead-required/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22) if you want a small place to start. Open an issue before a large change so the work can stay focused.
+[CONTRIBUTING.md](CONTRIBUTING.md) lists what needs a person, and how to change code if you want to.
 
 The app must keep working offline, with no build step.
 
