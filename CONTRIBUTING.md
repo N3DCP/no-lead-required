@@ -2,7 +2,7 @@
 
 Thank you for helping. The most useful thing you can do is **use the worksheet and say what happened**. You do not need to write code.
 
-Most of the code here is written with AI, and small fixes are quick to make that way. What AI cannot do is hold a phone, listen to a screen reader the way a daily user does, or hand in real homework. That is where people are needed.
+AI can handle most small code fixes. It cannot hold a phone, use a screen reader the way a daily user does, or hand in real homework. That is where people are needed.
 
 ## Where people are needed
 
@@ -22,7 +22,7 @@ Most of the code here is written with AI, and small fixes are quick to make that
 
 Please do not attach work with your name or a class's private material on it.
 
-You do not need to find the cause or suggest a fix. Issues labeled [`help wanted`](https://github.com/N3DCP/no-lead-required/issues?q=is%3Aissue+is%3Aopen+label%3A%22help+wanted%22) are waiting for a person.
+You do not need to find the cause or suggest a fix.
 
 ## If you do want to change code
 
