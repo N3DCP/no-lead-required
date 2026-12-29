@@ -4,7 +4,7 @@
 // Works over https (such as GitHub Pages) or a local server.
 // A double-clicked file cannot use this service worker. That copy reads vendor/ directly.
 // Change this name when the saved files change, so browsers drop the previous offline copy.
-const CACHE = 'no-lead-v23';
+const CACHE = 'no-lead-v25';
 const FILES = [
   './',
   'index.html',
@@ -260,7 +260,9 @@ self.addEventListener('fetch', e => {
     }
     return res;
   });
-  const saved = () => caches.match(e.request).then(hit => hit || caches.match('index.html'));
+  // Only a page can fall back to the worksheet. A script or style that got HTML back would fail in a confusing way.
+  const saved = () => caches.match(e.request).then(hit =>
+    hit || (e.request.mode === 'navigate' ? caches.match('index.html') : Response.error()));
   // Online: use the newest copy. Offline: use the saved copy.
   // A page reload with no internet falls back to the saved worksheet.
   e.respondWith(download().catch(saved));
