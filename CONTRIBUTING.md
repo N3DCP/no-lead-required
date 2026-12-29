@@ -2,8 +2,6 @@
 
 Thank you for helping. This project is a free browser worksheet for typing math coursework. Small, careful changes are welcome, especially accessibility fixes, tests, and clear bug reports.
 
-Please follow the [Code of Conduct](CODE_OF_CONDUCT.md).
-
 ## Set up
 
 1. Fork the repository and clone your fork, or clone this repository if you already have access.

@@ -134,8 +134,6 @@ Work is saved only in your browser. Worksheet text stays in the browser's small 
 
 New contributors are welcome. Read [CONTRIBUTING.md](CONTRIBUTING.md) for setup, manual testing, coding style, the accessibility checklist, and how to open a pull request.
 
-Please follow the [Code of Conduct](CODE_OF_CONDUCT.md).
-
 Look for issues labeled [`good first issue`](https://github.com/N3DCP/no-lead-required/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22) if you want a small place to start. Open an issue before a large change so the work can stay focused.
 
 The app must keep working offline, with no build step.
