@@ -242,6 +242,13 @@ const parsePoints = s => [...s.replace(/−/g, '-').matchAll(/\(\s*(-?\d*\.?\d+)
 // Separate an equation or inequality into its parts
 function split(eq) {
   const t = plainMath(eq).replace(/≤/g, '<=').replace(/≥/g, '>=');
+  // "2x + 1 = y" and "3 < x" have the variable last. Turn them around, and the sign with them.
+  // An x on both sides, such as 2x + 1 = x, is not a line to draw, so it is left as it is.
+  const last = t.match(/^(.+?)(<=|>=|<|>|=)\s*(x|y|f\(x\))\s*$/i);
+  if (last && (last[3].toLowerCase() !== 'x' || !/[xy]/i.test(last[1]))) {
+    const turned = { '<': '>', '>': '<', '<=': '>=', '>=': '<=', '=': '=' };
+    return { v: last[3].toLowerCase() === 'x' ? 'x' : 'y', op: turned[last[2]], rhs: last[1] };
+  }
   const m = t.match(/^\s*(x|y|f\(x\))\s*(<=|>=|<|>|=)(.*)$/i);
   return m ? { v: m[1].toLowerCase() === 'x' ? 'x' : 'y', op: m[2], rhs: m[3] } : { v: 'y', op: '=', rhs: t };
 }
