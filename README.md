@@ -2,6 +2,8 @@
 
 A free math worksheet for typing algebra and calculus work in the browser, instead of handwriting it.
 
+Created by Lucas Moeller with the assistance of generative AI.
+
 I built this so I could do my math coursework without handwriting.
 
 **Try it:** https://noleadrequired.com
@@ -139,8 +141,6 @@ The most useful help is testing by people: with a screen reader, a phone or tabl
 The app must keep working offline, with no build step.
 
 ## Credits
-
-Created by Lucas Moeller with the assistance of generative AI.
 
 Math input by [MathLive](https://github.com/arnog/mathlive) (MIT License).
 PDF display by [PDF.js](https://github.com/mozilla/pdf.js) (Apache License 2.0).
