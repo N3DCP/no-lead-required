@@ -336,6 +336,266 @@ function drawGraph({ eq, pts, join, dotted, view }) {
   return `<svg viewBox="0 0 400 400" font-size="10" fill="currentColor" text-anchor="middle">${g}${labels.join('')}</svg>`;
 }
 
+// Same window and grid spacing drawGraph uses, so a hand-placed point lands on a grid line
+function graphView(g) {
+  const P = parsePoints(g.pts);
+  const R = Math.ceil(Math.max(10, ...P.flat().map(v => Math.abs(v) * 1.1)));
+  return g.view || [-R, R, -R, R];
+}
+function graphSpacing(span) {
+  const p = 10 ** Math.floor(Math.log10(span / 20));
+  return p * [1, 2, 5, 10].find(m => p * m >= span / 20);
+}
+function tidyNum(n) {
+  return +(Number(n).toPrecision(10));
+}
+function snapPlotPoint(g, x, y) {
+  const view = graphView(g);
+  const sx = graphSpacing(view[1] - view[0]), sy = graphSpacing(view[3] - view[2]);
+  const snap = (v, step, lo, hi) => tidyNum(Math.max(lo, Math.min(hi, Math.round(v / step) * step)));
+  return [snap(x, sx, view[0], view[1]), snap(y, sy, view[2], view[3])];
+}
+function formatPoints(list) {
+  return list.map(([x, y]) => '(' + x + ', ' + y + ')').join(' ');
+}
+
+let plotting = null;         // { fig, x, y } while points are being placed by hand
+let plotKey = false;         // true when the last plotting key was handled on the grid
+
+function plotSpeech() {
+  return plotting ? 'x ' + plotting.x + ', y ' + plotting.y : '';
+}
+function paintPlotCursor() {
+  if (!plotting?.fig?.isConnected) return;
+  const fig = plotting.fig;
+  const svg = fig.querySelector('svg');
+  if (!svg) return;
+  svg.querySelector('.plot-cursor')?.remove();
+  const view = graphView(fig.graph);
+  const atX = x => 10 + (x - view[0]) * 380 / (view[1] - view[0]);
+  const atY = y => 390 - (y - view[2]) * 380 / (view[3] - view[2]);
+  const ns = 'http://www.w3.org/2000/svg';
+  const mark = document.createElementNS(ns, 'g');
+  mark.setAttribute('class', 'plot-cursor');
+  const ring = document.createElementNS(ns, 'circle');
+  ring.setAttribute('cx', atX(plotting.x));
+  ring.setAttribute('cy', atY(plotting.y));
+  ring.setAttribute('r', '8');
+  ring.setAttribute('fill', 'none');
+  ring.setAttribute('stroke', '#b45309');
+  ring.setAttribute('stroke-width', '2');
+  mark.append(ring);
+  svg.append(mark);
+  const hint = fig.querySelector('.graph-plot-hint');
+  if (hint) hint.textContent = 'Place a point at (' + plotting.x + ', ' + plotting.y + '). Arrow keys move. Enter places the point. Connect joins the points.';
+}
+function redrawPlottedGraph(fig) {
+  const svg = fig.querySelector('svg');
+  const next = document.createElement('div');
+  next.innerHTML = drawGraph(fig.graph);
+  svg.replaceWith(next.firstElementChild);
+  const drawn = fig.querySelector('svg');
+  drawn.setAttribute('role', 'img');
+  drawn.setAttribute('aria-label', describe(fig.graph));
+  fig.querySelector('figcaption').textContent = describe(fig.graph);
+  fig.querySelector('.graph-remove')?.setAttribute('aria-label', 'Remove ' + describe(fig.graph));
+  fig.querySelector('.graph-plot')?.setAttribute('aria-label', (plotting?.fig === fig ? 'Done plotting on ' : 'Plot points on ') + describe(fig.graph));
+  fig.querySelector('.graph-connect')?.setAttribute('aria-label', 'Connect the points on ' + describe(fig.graph));
+  if (fig.classList.contains('pdf-graph')) {
+    const page = fig.parentNode?.dataset?.page || '';
+    fig.setAttribute('aria-label', describe(fig.graph) + ' on page ' + page + '. Drag, or Alt plus arrow keys, to move it.');
+  }
+  paintPlotCursor();
+}
+function savePlottedGraph(fig) {
+  if (fig.classList.contains('pdf-graph')) {
+    window.pdfApi?.save?.();
+    return;
+  }
+  readGraphs();
+  try { localStorage.setItem(KEY + '-graphs', JSON.stringify(graphs)); } catch (e) {}
+  save();
+}
+function stopPlot(quiet) {
+  if (!plotting) return;
+  const fig = plotting.fig;
+  plotting = null;
+  if (!fig?.isConnected) return;
+  fig.classList.remove('plotting');
+  fig.querySelector('.plot-cursor')?.remove();
+  const hint = fig.querySelector('.graph-plot-hint');
+  if (hint) { hint.hidden = true; hint.textContent = ''; }
+  const btn = fig.querySelector('.graph-plot');
+  if (btn) {
+    btn.textContent = 'Plot points';
+    btn.setAttribute('aria-pressed', 'false');
+    btn.setAttribute('aria-label', 'Plot points on ' + describe(fig.graph));
+  }
+  const svg = fig.querySelector('svg');
+  if (svg) { svg.style.cursor = ''; svg.style.touchAction = ''; }
+  if (!quiet) announce('Plotting stopped');
+}
+function startPlot(fig) {
+  if (plotting?.fig === fig) { stopPlot(); return; }
+  stopPlot(true);
+  const view = graphView(fig.graph);
+  const start = snapPlotPoint(fig.graph, 0 >= view[0] && 0 <= view[1] ? 0 : (view[0] + view[1]) / 2,
+    0 >= view[2] && 0 <= view[3] ? 0 : (view[2] + view[3]) / 2);
+  plotting = { fig, x: start[0], y: start[1] };
+  fig.classList.add('plotting');
+  fig.tabIndex = 0;
+  const btn = fig.querySelector('.graph-plot');
+  if (btn) {
+    btn.textContent = 'Done';
+    btn.setAttribute('aria-pressed', 'true');
+    btn.setAttribute('aria-label', 'Done plotting on ' + describe(fig.graph));
+  }
+  const hint = fig.querySelector('.graph-plot-hint');
+  if (hint) hint.hidden = false;
+  const svg = fig.querySelector('svg');
+  if (svg) { svg.style.cursor = 'crosshair'; svg.style.touchAction = 'none'; }
+  paintPlotCursor();
+  fig.focus();
+  announce('Plotting points. ' + plotSpeech() + '. Arrow keys move. Enter places a point. Mouse or touch also places a point. Connect joins the points.');
+}
+function movePlotCursor(dx, dy, speak) {
+  if (!plotting) return;
+  const view = graphView(plotting.fig.graph);
+  const sx = graphSpacing(view[1] - view[0]), sy = graphSpacing(view[3] - view[2]);
+  const next = snapPlotPoint(plotting.fig.graph, plotting.x + dx * sx, plotting.y + dy * sy);
+  plotting.x = next[0];
+  plotting.y = next[1];
+  paintPlotCursor();
+  plotting.fig.focus();
+  if (speak) announce(plotSpeech());
+}
+function placePlotPoint(fig, x, y) {
+  if (plotting?.fig !== fig) startPlot(fig);
+  const point = snapPlotPoint(fig.graph, x, y);
+  plotting.x = point[0];
+  plotting.y = point[1];
+  const list = parsePoints(fig.graph.pts || '');
+  const same = list.some(([px, py]) => px === point[0] && py === point[1]);
+  if (!same) list.push(point);
+  fig.graph.pts = formatPoints(list);
+  redrawPlottedGraph(fig);
+  savePlottedGraph(fig);
+  fig.focus();
+  announce(same ? 'Point (' + point[0] + ', ' + point[1] + ') is already on the graph' : 'Point (' + point[0] + ', ' + point[1] + ') placed');
+}
+function undoPlotPoint(fig) {
+  const list = parsePoints(fig.graph.pts || '');
+  if (!list.length) return;
+  const gone = list.pop();
+  fig.graph.pts = formatPoints(list);
+  redrawPlottedGraph(fig);
+  savePlottedGraph(fig);
+  fig.focus();
+  announce('Point (' + gone[0] + ', ' + gone[1] + ') removed');
+}
+function clientToPlot(fig, clientX, clientY) {
+  const svg = fig.querySelector('svg');
+  const box = svg.getBoundingClientRect();
+  const px = (clientX - box.left) / box.width * 400;
+  const py = (clientY - box.top) / box.height * 400;
+  const view = graphView(fig.graph);
+  const x = view[0] + (Math.max(10, Math.min(390, px)) - 10) / 380 * (view[1] - view[0]);
+  const y = view[2] + (390 - Math.max(10, Math.min(390, py))) / 380 * (view[3] - view[2]);
+  return snapPlotPoint(fig.graph, x, y);
+}
+function connectPlottedPoints(fig) {
+  const list = parsePoints(fig.graph.pts || '');
+  if (list.length < 2) {
+    announce('Place at least two points before connecting');
+    return;
+  }
+  fig.graph.join = true;
+  redrawPlottedGraph(fig);
+  savePlottedGraph(fig);
+  if (plotting?.fig === fig) fig.focus();
+  announce('Points connected');
+}
+function decorateGraph(fig) {
+  if (!fig?.graph || fig.querySelector('.graph-plot')) return;
+  const remove = fig.querySelector('.graph-remove');
+  const plot = document.createElement('button');
+  plot.type = 'button';
+  plot.className = 'graph-plot';
+  plot.textContent = 'Plot points';
+  plot.setAttribute('aria-pressed', 'false');
+  plot.setAttribute('aria-label', 'Plot points on ' + describe(fig.graph));
+  const connect = document.createElement('button');
+  connect.type = 'button';
+  connect.className = 'graph-connect';
+  connect.textContent = 'Connect';
+  connect.setAttribute('aria-label', 'Connect the points on ' + describe(fig.graph));
+  const hint = document.createElement('p');
+  hint.className = 'graph-plot-hint';
+  hint.hidden = true;
+  remove.before(plot);
+  remove.before(connect);
+  fig.append(hint);
+  plot.addEventListener('click', e => {
+    e.stopPropagation();
+    startPlot(fig);
+  });
+  connect.addEventListener('click', e => {
+    e.stopPropagation();
+    connectPlottedPoints(fig);
+  });
+  fig.addEventListener('pointerdown', e => {
+    if (!fig.classList.contains('plotting') || !e.target.closest('svg')) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const point = clientToPlot(fig, e.clientX, e.clientY);
+    placePlotPoint(fig, point[0], point[1]);
+  });
+}
+window.addEventListener('keydown', e => {
+  if (!plotting) return;
+  const fig = plotting.fig;
+  const focus = document.activeElement;
+  if (!fig.contains(focus) && focus !== fig) return;
+  if (e.key === 'Escape') {
+    plotKey = true;
+    stopPlot();
+    fig.querySelector('.graph-plot')?.focus();
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    return;
+  }
+  const move = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1] }[e.key];
+  if (move && !e.altKey && !e.ctrlKey && !e.metaKey) {
+    plotKey = true;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    movePlotCursor(move[0], move[1], true);
+    return;
+  }
+  if ((e.key === 'Enter' || e.key === ' ') && focus?.tagName !== 'BUTTON') {
+    plotKey = true;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    placePlotPoint(fig, plotting.x, plotting.y);
+    return;
+  }
+  if ((e.key === 'Backspace' || e.key === 'Delete') && parsePoints(fig.graph.pts || '').length) {
+    plotKey = true;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    undoPlotPoint(fig);
+  }
+}, true);
+// MathLive can take a handled plotting key back to a math line. Put focus on the grid again.
+window.addEventListener('keyup', e => {
+  if (!plotKey) return;
+  plotKey = false;
+  if (!plotting) return;
+  e.preventDefault();
+  e.stopImmediatePropagation();
+  plotting.fig.focus();
+}, true);
+
 let graphs = [];             // each has "after": how many lines come before it
 // Record where each graph on the page currently sits
 function readGraphs() {
@@ -349,6 +609,7 @@ function readGraphs() {
 }
 // Redraw all graphs from the list and save them
 function showGraphs() {
+  if (plotting && sheet.contains(plotting.fig)) stopPlot(true);
   sheet.querySelectorAll(':scope > figure').forEach(f => f.remove());
   const all = lines();
   graphs.forEach((g, i) => {
@@ -358,13 +619,14 @@ function showGraphs() {
     const svg = fig.querySelector('svg');
     svg.setAttribute('role', 'img');
     svg.setAttribute('aria-label', describe(g));
-    fig.querySelector('button').setAttribute('aria-label', 'Remove ' + describe(g));
-    fig.querySelector('button').onclick = () => {
+    fig.querySelector('.graph-remove').setAttribute('aria-label', 'Remove ' + describe(g));
+    fig.querySelector('.graph-remove').onclick = () => {
       const gone = describe(g);
       readGraphs(); graphs.splice(i, 1); showGraphs();
       announce(gone + ' removed');
     };
     fig.graph = g;
+    decorateGraph(fig);
     sheet.insertBefore(fig, all[g.after ?? all.length] || null);
   });
   // always leave a line to carry on with below a graph
@@ -468,6 +730,35 @@ document.getElementById('plotBtn').addEventListener('click', () => {
   showGraphs();
   graphBox.close();
   setTimeout(() => go(lines()[g.after]), 0);
+});
+// A blank grid for placing points by hand. The equation window stays as it is.
+document.getElementById('plotPointsBtn').addEventListener('click', () => {
+  const g = { eq: '', pts: '', join: false, dotted: document.getElementById('dotIn').checked };
+  const typed = ['x0', 'x1', 'y0', 'y1'].map(id => document.getElementById(id).value.trim());
+  if (typed.some(v => v !== '')) {
+    const view = typed.map((v, i) => v === '' ? (i % 2 ? 10 : -10) : Number(v));
+    if (!(view[0] < view[1] && view[2] < view[3])) { alert('In each range, the first number must be smaller'); return; }
+    g.view = view;
+  }
+  if (pdfOpen()) {
+    const fig = window.pdfApi?.addGraph(g);
+    if (!fig) { alert('Could not draw that graph on the PDF'); return; }
+    announce('Blank graph added. Place points on the grid.');
+    graphBox.close();
+    startPlot(fig);
+    return;
+  }
+  readGraphs();
+  const at = lines().indexOf(active);
+  g.after = at < 0 ? lines().length : at + (lines()[at].value === '' ? 0 : 1);
+  graphs.push(g);
+  graphs.sort((a, b) => a.after - b.after);
+  showGraphs();
+  graphBox.close();
+  const fig = [...sheet.querySelectorAll(':scope > figure')].find(el => el.graph === g)
+    || [...sheet.querySelectorAll(':scope > figure')].at(-1);
+  announce('Blank graph added. Place points on the grid.');
+  if (fig) startPlot(fig);
 });
 
 // Mark where fractions, roots and powers end, so (a/b)/c and a/(b/c) do not sound the same.
@@ -705,7 +996,8 @@ customElements.whenDefined('math-field').then(() => {
   });
 
   // MathLive Tab jumps from one math line to the next and skips a graph in between.
-  // Stop on the graph's Remove button. Tab can leave a line before the caret is at the end,
+  // Stop on the graph's Plot points button going forward, and on Remove going back.
+  // Tab can leave a line before the caret is at the end,
   // and MathLive can move focus again after the button, so check once more after the key.
   let tabFromField = null;
   let tabFromShift = false;
@@ -713,7 +1005,7 @@ customElements.whenDefined('math-field').then(() => {
   function graphBeside(field, shift) {
     const beside = shift ? field.previousElementSibling : field.nextElementSibling;
     if (!beside?.matches?.('figure')) return null;
-    return beside.querySelector('.graph-remove');
+    return beside.querySelector(shift ? '.graph-remove' : '.graph-plot') || beside.querySelector('.graph-remove');
   }
   function parkOnSkippedGraph() {
     const field = tabFromField;

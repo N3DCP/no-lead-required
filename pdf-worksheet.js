@@ -385,12 +385,13 @@
     drawn.setAttribute('role', 'img');
     drawn.setAttribute('aria-label', describe(g));
     fig.setAttribute('aria-label', describe(g) + ' on page ' + page.dataset.page + '. Drag, or Alt plus arrow keys, to move it.');
-    fig.querySelector('button').setAttribute('aria-label', 'Remove ' + describe(g));
+    fig.querySelector('.graph-remove').setAttribute('aria-label', 'Remove ' + describe(g));
     fig.graph = g;
     if (g.width) fig.style.width = g.width;
     page.appendChild(fig);
     placeGraph(fig, Number(x) || 0, Number(y) || 0);
-    fig.querySelector('button').addEventListener('click', e => {
+    if (typeof decorateGraph === 'function') decorateGraph(fig);
+    fig.querySelector('.graph-remove').addEventListener('click', e => {
       e.stopPropagation();
       const gone = describe(g);
       fig.remove();
@@ -402,6 +403,8 @@
     // Dragging must not also click the page and add an answer box
     fig.addEventListener('pointerdown', e => {
       if (e.target.closest('button')) return;
+      // While plotting, a tap on the grid places a point instead of moving the graph
+      if (fig.classList.contains('plotting') && e.target.closest('svg')) return;
       e.preventDefault();
       e.stopPropagation();
       fig.focus();
@@ -430,7 +433,7 @@
       if (move) {
         placeGraph(fig, Number(fig.dataset.x) + move[0], Number(fig.dataset.y) + move[1]);
         fig.scrollIntoView({ block: 'nearest' });
-      } else if ((e.key === 'Backspace' || e.key === 'Delete') && document.activeElement === fig) {
+      } else if ((e.key === 'Backspace' || e.key === 'Delete') && document.activeElement === fig && !fig.classList.contains('plotting')) {
         const gone = describe(g);
         fig.remove();
         pageImage(page).focus({ preventScroll: true });
