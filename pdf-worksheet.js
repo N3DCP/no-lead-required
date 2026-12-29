@@ -20,6 +20,8 @@
   let sheetTitle = '';                 // tab title to restore on close
   let loading = false;                 // true while Undo or restore is putting answers back
   let lastPage = null;                 // page that last had focus, until the person scrolls away by mouse or touch
+  let saveFailed = false;              // true once the person has been told
+  let saveWarning = null;
 
   // Current answer boxes, as plain data
   function snapshotBoxes() {
@@ -62,8 +64,19 @@
   // Save the answers and graphs for this PDF
   function saveBoxes() {
     if (!storeKey) return;
-    try { localStorage.setItem(storeKey, JSON.stringify(snapshot())); }
-    catch (e) { announce('Could not save. Print to PDF before closing.'); }
+    try {
+      localStorage.setItem(storeKey, JSON.stringify(snapshot()));
+      saveFailed = false;
+      clearTimeout(saveWarning);
+    } catch (e) {
+      // Every key saves, and the next key cuts off speech. So wait for a pause in typing,
+      // then say this once until a save works again.
+      clearTimeout(saveWarning);
+      if (!saveFailed) saveWarning = setTimeout(() => {
+        saveFailed = true;
+        announce('Could not save. Print to PDF before closing.');
+      }, 1000);
+    }
     if (!loading) document.dispatchEvent(new Event('nlr-pdf-changed'));
   }
 
@@ -239,9 +252,6 @@
       const back = d === 'upward' || d === 'backward';
       const target = boxes[boxes.indexOf(f) + (back ? -1 : 1)];
       if (target) { e.preventDefault(); go(target, back); }
-    });
-    f.addEventListener('input', () => {
-      if (typeof nameMathField === 'function') nameMathField(f);
     });
     return f;
   }
@@ -546,15 +556,17 @@
     return key;
   }
 
-  // Remember this PDF so a later backup can include the file, and so restore can reopen it
+  // Remember this PDF so a later backup can include the file, and so restore can reopen it.
+  // Returns a warning to speak when the browser could not keep it.
   async function rememberPdf(name, data) {
-    if (!window.pdfFiles) return;
+    if (!window.pdfFiles) return '';
     try {
       const hash = await sha256Bytes(data);
       await window.pdfFiles.save(hash, name, data);
       try { localStorage.setItem(KEY + '-pdf-open', hash); } catch (e) {}
+      return '';
     } catch (e) {
-      announce('The PDF opened, but this browser could not keep the file for backups.');
+      return '. This browser could not keep the file for backups.';
     }
   }
 
@@ -644,7 +656,7 @@
     lastPage = null;
     // Reopening the same file finds this hash. The bytes themselves are kept in IndexedDB.
     storeKey = answerKey;
-    await rememberPdf(file.name || 'worksheet.pdf', data);
+    const warning = await rememberPdf(file.name || 'worksheet.pdf', data);
     refreshSavedPdfs();
     let saved = [];
     // Unreadable saved answers stay unused, and the PDF still opens.
@@ -657,7 +669,7 @@
     // loading stays true so this rewrite is not a new Undo step.
     if (Array.isArray(saved) && localStorage.getItem(storeKey) != null) saveBoxes();
     loading = false;
-    announce('PDF opened, ' + pages.length + (pages.length === 1 ? ' page' : ' pages'));
+    announce('PDF opened, ' + pages.length + (pages.length === 1 ? ' page' : ' pages') + warning);
     document.dispatchEvent(new Event('nlr-pdf-opened'));
     releaseSheetFields();
     // Land on Add box so a keyboard user can start answering without a click

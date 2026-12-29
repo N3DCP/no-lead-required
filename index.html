@@ -41,7 +41,8 @@
     <div id="pdfPages"></div>
     <input type="file" id="pdfIn" accept="application/pdf" hidden>
   </main>
-  <!-- Assertive so a status is still spoken when focus also moves, such as after Draw graph -->
+  <!-- The only live region. announce() in script.js fills it. Assertive so a status is still
+       spoken when focus also moves, such as after Draw graph. -->
   <div class="sr-only" id="say" role="status" aria-live="assertive" aria-atomic="true"></div>
 
   <!-- Pop-up windows, opened from the bottom bar -->
@@ -59,7 +60,7 @@
           <option value="outlook">Outlook.com (personal)</option>
         </select>
       </label>
-      <p class="hint" id="emailStatus" role="status" aria-live="assertive"></p>
+      <p class="hint" id="emailStatus"></p>
       <button class="tool primary" type="button" id="mailStep" disabled>Preparing PDF…</button>
       <button class="tool">Close</button>
     </form>
@@ -89,8 +90,8 @@
       <button class="tool" type="button" id="deleteSheet">Delete this worksheet</button>
       <button class="tool" type="button" id="backupBtn">Download backup file</button>
       <label>Restore from backup <input type="file" id="restoreIn" accept=".nlr,.json"></label>
-      <p class="hint" id="saveStatus" role="status" aria-live="polite"></p>
-      <p class="hint" id="backupStatus" role="status" aria-live="assertive"></p>
+      <p class="hint" id="saveStatus"></p>
+      <p class="hint" id="backupStatus"></p>
       <!-- Saved PDFs stay in this browser, so they can be opened again without the file picker -->
       <div id="savedPdfs" hidden>
         <p class="hint" id="savedPdfsTitle">Saved PDF worksheets</p>

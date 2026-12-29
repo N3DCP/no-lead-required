@@ -273,6 +273,7 @@
       sendBtn.disabled = false;
       sendBtn.removeAttribute('aria-disabled');
       sendBtn.textContent = share ? 'Email PDF' : 'Save PDF and open email';
+      announce('The PDF is ready.');
     } catch (e) {
       console.error(e);
       if (job !== pdfJob) return;
