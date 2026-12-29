@@ -249,9 +249,58 @@ function split(eq) {
 const parts = eq => eq.split(/[;\n]/).map(e => e.trim()).filter(Boolean);
 let clipId = 0;
 
+// What connected points make: a 'vertical' or 'straight' line, a 'path' that only goes one way
+// across, a 'doubled' path that turns back over itself, or just a 'dot'
+function pathShape(P) {
+  if (!P.some(([x, y]) => x !== P[0][0] || y !== P[0][1])) return 'dot';
+  const xs = P.map(([x]) => x);
+  const [ax, ay] = P[xs.indexOf(Math.min(...xs))], [bx, by] = P[xs.indexOf(Math.max(...xs))];
+  if (ax === bx) return 'vertical';
+  const slack = 1e-9 * (bx - ax + Math.abs(by - ay)) * Math.max(...P.flat().map(Math.abs));   // decimals do not add up exactly
+  if (P.every(([x, y]) => Math.abs((bx - ax) * (y - ay) - (by - ay) * (x - ax)) <= slack)) return 'straight';
+  const oneWay = way => xs.every((x, i) => !i || (x - xs[i - 1]) * way >= 0);
+  return oneWay(1) || oneWay(-1) ? 'path' : 'doubled';
+}
+// The side of the connected points that is shaded, or '' for none. A graph with an equation
+// gets its shading from the sign in the equation instead. As with x > 3, above means right.
+function pointSide({ eq, pts, join, shade }) {
+  if (!join || (shade !== 'above' && shade !== 'below') || parts(eq).length) return '';
+  const shape = pathShape(parsePoints(pts));
+  if (shape === 'vertical') return shade === 'above' ? 'right' : 'left';
+  return shape === 'straight' || shape === 'path' ? shade : '';
+}
+
+// Choose a place for each point's label that misses the axis numbers, the line, the other points,
+// and the labels already placed. Everything here is in pixels. Returns the middle of each label's baseline.
+function labelSpots(dots, line, numbers) {
+  const box = (x, y, t) => [x - t.length * 2.7, y - 9, x + t.length * 2.7, y + 2];
+  const hit = (a, b) => a[0] < b[2] && a[2] > b[0] && a[1] < b[3] && a[3] > b[1];
+  const taken = numbers.map(n => box(...n));
+  const along = line.flatMap(([x, y], i) => {
+    if (!i) return [];
+    const [px, py] = line[i - 1], n = Math.min(2000, Math.ceil(Math.hypot(x - px, y - py) / 4));
+    return Array.from({ length: n }, (_, k) => [px + (x - px) * k / n, py + (y - py) * k / n]);
+  });
+  return dots.map(([x, y, t]) => {
+    const w = t.length * 2.7 + 8;
+    const spots = [[w, -7], [-w, -7], [w, 15], [-w, 15], [0, -12], [0, 20], [w, -17], [-w, -17], [w, 25], [-w, 25]]
+      .map(([dx, dy], order) => {
+        const b = box(x + dx, y + dy, t);
+        const inside = ([px, py], r) => hit(b, [px - r, py - r, px + r, py + r]);
+        const cost = order / 10 + 20 * (b[0] < 0 || b[1] < 0 || b[2] > 400 || b[3] > 400)
+          + 8 * taken.filter(o => hit(b, o)).length + 6 * dots.filter(d => inside(d, 4)).length
+          + along.filter(p => inside(p, 1)).length;
+        return { cost, b, at: [x + dx, y + dy] };
+      });
+    const best = spots.reduce((a, c) => c.cost < a.cost ? c : a);
+    taken.push(best.b);
+    return best.at;
+  });
+}
+
 // Build one graph as an SVG string: grid, curves, shading, then points.
 // R is the largest value shown on each axis; at() converts math units to pixels.
-function drawGraph({ eq, pts, join, dotted, view }) {
+function drawGraph({ eq, pts, join, dotted, shade: pointShade, view }) {
   const P = parsePoints(pts);
   const R = Math.ceil(Math.max(10, ...P.flat().map(v => Math.abs(v) * 1.1)));
   const [x0, x1, y0, y1] = view || [-R, R, -R, R];          // the part of the plane shown
@@ -260,20 +309,24 @@ function drawGraph({ eq, pts, join, dotted, view }) {
   const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
   const safe = t => t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
   const line = (a, b, c, d, o) => `<line x1="${a}" y1="${b}" x2="${c}" y2="${d}" stroke="currentColor" opacity="${o}"/>`;
+  const dashes = on => on ? ' stroke-dasharray="7 5"' : '';
+  const tint = (d, color) => `<path d="${d}" fill="${color}" opacity="0.12"/>`;
   // grid spacing of 1, 2 or 5 (times a power of ten), about 20 squares across
   const spacing = span => { const p = 10 ** Math.floor(Math.log10(span / 20)); return p * [1, 2, 5, 10].find(m => p * m >= span / 20); };
   const axisX = atX(clamp(0, x0, x1)), axisY = atY(clamp(0, y0, y1));
   let g = '';
+  const numbers = [];                      // where the axis numbers sit, so point labels can miss them
+  const number = (x, y, v) => { numbers.push([x, y, String(v)]); return `<text x="${x}" y="${y}">${v}</text>`; };
   const sx = spacing(x1 - x0), sy = spacing(y1 - y0);
   for (let i = Math.ceil(x0 / sx); i <= x1 / sx; i++) {
     const v = +(i * sx).toPrecision(10);
     g += line(atX(v), 10, atX(v), 390, 0.15);
-    if (v && i % 2 === 0) g += `<text x="${atX(v)}" y="${Math.min(axisY + 12, 399)}">${v}</text>`;
+    if (v && i % 2 === 0) g += number(atX(v), Math.min(axisY + 12, 399), v);
   }
   for (let i = Math.ceil(y0 / sy); i <= y1 / sy; i++) {
     const v = +(i * sy).toPrecision(10);
     g += line(10, atY(v), 390, atY(v), 0.15);
-    if (v && i % 2 === 0) g += `<text x="${Math.max(axisX - 10, 10)}" y="${atY(v) + 4}">${v}</text>`;
+    if (v && i % 2 === 0) g += number(Math.max(axisX - 10, 10), atY(v) + 4, v);
   }
   g += line(axisX, 10, axisX, 390, 0.8) + line(10, axisY, 390, axisY, 0.8);
 
@@ -283,9 +336,9 @@ function drawGraph({ eq, pts, join, dotted, view }) {
     const color = colors[n % colors.length];
     const f = parse(rhs);
     const above = op[0] === '>', shade = op !== '=';
-    const dash = dotted || op === '<' || op === '>' ? ' stroke-dasharray="7 5"' : '';
+    const dash = dashes(dotted || op === '<' || op === '>');
     const stroke = d => `<path d="${d}" fill="none" stroke="${color}" stroke-width="2"${dash}/>`;
-    const fill = d => { areas.push(d); return `<path d="${d}" fill="${color}" opacity="0.12"/>`; };
+    const fill = d => { areas.push(d); return tint(d, color); };
     // the equation written next to its curve, so it reads in black and white too
     const label = (x, y) => labels.push(`<text x="${clamp(x, 60, 340)}" y="${clamp(y, 20, 385)}" fill="${color}" font-size="12" font-weight="bold" stroke="#fff" stroke-width="3" paint-order="stroke">${safe(plainMath(one) || one)}</text>`);
     if (v === 'x') {                       // vertical line such as x > 3
@@ -328,11 +381,29 @@ function drawGraph({ eq, pts, join, dotted, view }) {
     g += overlap;
   }
   const inside = P.filter(([x, y]) => x >= x0 && x <= x1 && y >= y0 && y <= y1);
+  let path = [];                           // the connected line, in pixels
   if (join && P.length > 1) {
     const id = 'clip' + (++clipId);
-    g += `<clipPath id="${id}"><rect x="10" y="10" width="380" height="380"/></clipPath><polyline clip-path="url(#${id})" points="${P.map(([x, y]) => atX(x) + ',' + atY(y)).join(' ')}" fill="none" stroke="#dc2626" stroke-width="2"${dotted ? ' stroke-dasharray="7 5"' : ''}/>`;
+    const side = pointSide({ eq, pts, join, shade: pointShade });
+    const shape = side && pathShape(P);
+    let ends = P;
+    // Shading a straight line fills a whole side of the grid, so the line has to reach the edges
+    if (shape === 'vertical') ends = [[P[0][0], y0], [P[0][0], y1]];
+    if (shape === 'straight') {
+      const [[ax, ay], [bx, by]] = [...P].sort((a, b) => a[0] - b[0]).filter((p, i, all) => !i || i === all.length - 1);
+      ends = [x0, x1].map(x => [x, ay + (by - ay) * (x - ax) / (bx - ax)]);
+    }
+    path = ends.map(([x, y]) => [atX(x), atY(y)]);
+    g += `<clipPath id="${id}"><rect x="10" y="10" width="380" height="380"/></clipPath>`;
+    if (side) {
+      const edge = side === 'above' ? `V10H${path[0][0]}` : side === 'below' ? `V390H${path[0][0]}` : side === 'right' ? 'H390V390' : 'H10V390';
+      g += `<g clip-path="url(#${id})">${tint('M' + path.join('L') + edge + 'Z', '#dc2626')}</g>`;
+    }
+    g += `<polyline clip-path="url(#${id})" points="${path.join(' ')}" fill="none" stroke="#dc2626" stroke-width="2"${dashes(dotted)}/>`;
   }
-  inside.forEach(([x, y]) => g += `<circle cx="${atX(x)}" cy="${atY(y)}" r="4" fill="#dc2626"/><text x="${atX(x) + 6}" y="${atY(y) - 7}">(${x}, ${y})</text>`);
+  const spots = parts(eq).length ? inside.map(([x, y]) => [atX(x) + 6, atY(y) - 7])
+    : labelSpots(inside.map(([x, y]) => [atX(x), atY(y), `(${x}, ${y})`]), path, numbers);
+  inside.forEach(([x, y], i) => g += `<circle cx="${atX(x)}" cy="${atY(y)}" r="4" fill="#dc2626"/><text x="${spots[i][0]}" y="${spots[i][1]}">(${x}, ${y})</text>`);
   return `<svg viewBox="0 0 400 400" font-size="10" fill="currentColor" text-anchor="middle">${g}${labels.join('')}</svg>`;
 }
 
@@ -360,7 +431,6 @@ function formatPoints(list) {
 }
 
 let plotting = null;         // { fig, x, y } while points are being placed by hand
-let plotKey = false;         // true when the last plotting key was handled on the grid
 
 function plotSpeech() {
   return plotting ? 'x ' + plotting.x + ', y ' + plotting.y : '';
@@ -405,6 +475,7 @@ function redrawPlottedGraph(fig) {
     const page = fig.parentNode?.dataset?.page || '';
     fig.setAttribute('aria-label', describe(fig.graph) + ' on page ' + page + '. Drag, or Alt plus arrow keys, to move it.');
   }
+  showPointStyle(fig);
   paintPlotCursor();
 }
 function savePlottedGraph(fig) {
@@ -433,6 +504,7 @@ function stopPlot(quiet) {
   }
   const svg = fig.querySelector('svg');
   if (svg) { svg.style.cursor = ''; svg.style.touchAction = ''; }
+  if (fig.classList.contains('pdf-graph')) window.pdfApi?.donePlotting?.(fig);
   if (!quiet) announce('Plotting stopped');
 }
 function startPlot(fig) {
@@ -455,7 +527,12 @@ function startPlot(fig) {
   const svg = fig.querySelector('svg');
   if (svg) { svg.style.cursor = 'crosshair'; svg.style.touchAction = 'none'; }
   paintPlotCursor();
-  fig.focus();
+  fig.focus({ preventScroll: true });
+  // Bring the whole grid on screen, above the toolbar
+  const grid = fig.querySelector('svg').getBoundingClientRect();
+  if (grid.top < 0 || grid.bottom > document.querySelector('.toolbar').getBoundingClientRect().top) {
+    fig.querySelector('svg').scrollIntoView({ block: 'center' });
+  }
   announce('Plotting points. ' + plotSpeech() + '. Arrow keys move. Enter places a point. Mouse or touch also places a point. Connect joins the points.');
 }
 function movePlotCursor(dx, dy, speak) {
@@ -481,7 +558,8 @@ function placePlotPoint(fig, x, y) {
   redrawPlottedGraph(fig);
   savePlottedGraph(fig);
   fig.focus();
-  announce(same ? 'Point (' + point[0] + ', ' + point[1] + ') is already on the graph' : 'Point (' + point[0] + ', ' + point[1] + ') placed');
+  announce('Point (' + point[0] + ', ' + point[1] + ')' + (same ? ' is already on the graph' : ' placed') +
+    (lostShading(fig.graph) ? '. ' + DOUBLES_BACK : ''));
 }
 function undoPlotPoint(fig) {
   const list = parsePoints(fig.graph.pts || '');
@@ -513,7 +591,43 @@ function connectPlottedPoints(fig) {
   redrawPlottedGraph(fig);
   savePlottedGraph(fig);
   if (plotting?.fig === fig) fig.focus();
-  announce('Points connected');
+  announce('Points connected' + (lostShading(fig.graph) ? '. ' + DOUBLES_BACK : ''));
+}
+
+// Line style and shading for connected points. A graph with an equation has neither button,
+// because the signs in the equation already choose both.
+const DOUBLES_BACK = 'This path doubles back, so it has no clear above or below. It is not shaded.';
+const lostShading = g => !!g.shade && !!g.join && pathShape(parsePoints(g.pts)) === 'doubled';
+const canStyle = g => !!g.join && pathShape(parsePoints(g.pts)) !== 'dot';
+// Show the current choices on the buttons, and a note when a choice cannot be used
+function showPointStyle(fig, note = '') {
+  const line = fig.querySelector('.graph-line'), shade = fig.querySelector('.graph-shade');
+  if (!line) return;
+  const g = fig.graph;
+  line.textContent = 'Line: ' + (g.dotted ? 'dotted' : 'solid');
+  shade.textContent = 'Shading: ' + (pointSide(g) || 'none');
+  [line, shade].forEach(btn => {
+    btn.setAttribute('aria-disabled', String(!canStyle(g)));
+    btn.setAttribute('aria-label', btn.textContent + '. ' + describe(g));
+  });
+  const box = fig.querySelector('.graph-note');
+  box.textContent = note || (lostShading(g) ? DOUBLES_BACK : '');
+  box.hidden = !box.textContent;
+}
+function changePointStyle(fig, change) {
+  const g = fig.graph;
+  const problem = !canStyle(g) ? 'Connect at least two points first. Then the line can be dotted or shaded.'
+    : change === 'shade' && pathShape(parsePoints(g.pts)) === 'doubled' ? DOUBLES_BACK : '';
+  if (problem) { showPointStyle(fig, problem); announce(problem); return; }
+  if (change === 'line') g.dotted = !g.dotted;
+  else {
+    g.shade = { above: 'below', below: '' }[g.shade] ?? 'above';
+    if (!g.shade) delete g.shade;
+  }
+  redrawPlottedGraph(fig);
+  savePlottedGraph(fig);
+  const side = pointSide(g);
+  announce(change === 'line' ? (g.dotted ? 'Dotted line' : 'Solid line') : side ? 'Shaded ' + side : 'No shading');
 }
 function decorateGraph(fig) {
   if (!fig?.graph || fig.querySelector('.graph-plot')) return;
@@ -543,6 +657,22 @@ function decorateGraph(fig) {
     e.stopPropagation();
     connectPlottedPoints(fig);
   });
+  if (!parts(fig.graph.eq).length) {
+    ['line', 'shade'].forEach(change => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'graph-' + change;
+      btn.addEventListener('click', e => {
+        e.stopPropagation();
+        changePointStyle(fig, change);
+      });
+      remove.before(btn);
+    });
+    const note = document.createElement('p');
+    note.className = 'graph-note';
+    fig.append(note);
+    showPointStyle(fig);
+  }
   fig.addEventListener('pointerdown', e => {
     if (!fig.classList.contains('plotting') || !e.target.closest('svg')) return;
     e.preventDefault();
@@ -557,7 +687,6 @@ window.addEventListener('keydown', e => {
   const focus = document.activeElement;
   if (!fig.contains(focus) && focus !== fig) return;
   if (e.key === 'Escape') {
-    plotKey = true;
     stopPlot();
     fig.querySelector('.graph-plot')?.focus();
     e.preventDefault();
@@ -566,34 +695,22 @@ window.addEventListener('keydown', e => {
   }
   const move = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1] }[e.key];
   if (move && !e.altKey && !e.ctrlKey && !e.metaKey) {
-    plotKey = true;
     e.preventDefault();
     e.stopImmediatePropagation();
     movePlotCursor(move[0], move[1], true);
     return;
   }
   if ((e.key === 'Enter' || e.key === ' ') && focus?.tagName !== 'BUTTON') {
-    plotKey = true;
     e.preventDefault();
     e.stopImmediatePropagation();
-    placePlotPoint(fig, plotting.x, plotting.y);
+    if (!e.repeat) placePlotPoint(fig, plotting.x, plotting.y);   // Enter may still be held from opening the grid
     return;
   }
   if ((e.key === 'Backspace' || e.key === 'Delete') && parsePoints(fig.graph.pts || '').length) {
-    plotKey = true;
     e.preventDefault();
     e.stopImmediatePropagation();
     undoPlotPoint(fig);
   }
-}, true);
-// MathLive can take a handled plotting key back to a math line. Put focus on the grid again.
-window.addEventListener('keyup', e => {
-  if (!plotKey) return;
-  plotKey = false;
-  if (!plotting) return;
-  e.preventDefault();
-  e.stopImmediatePropagation();
-  plotting.fig.focus();
 }, true);
 
 let graphs = [];             // each has "after": how many lines come before it
@@ -731,6 +848,15 @@ document.getElementById('plotBtn').addEventListener('click', () => {
   graphBox.close();
   setTimeout(() => go(lines()[g.after]), 0);
 });
+// Closing a window puts focus back on the math line it was opened from, and MathLive takes focus
+// again a moment after a line gets it. Keys meant for the grid would then type on that line,
+// so the lines cannot take focus while the window closes.
+function closeGraphBoxForPlotting() {
+  const work = [sheet, document.getElementById('pdfPages')];
+  work.forEach(el => { el.inert = true; });
+  graphBox.close();
+  work.forEach(el => { el.inert = false; });
+}
 // A blank grid for placing points by hand. The equation window stays as it is.
 document.getElementById('plotPointsBtn').addEventListener('click', () => {
   const g = { eq: '', pts: '', join: false, dotted: document.getElementById('dotIn').checked };
@@ -743,8 +869,7 @@ document.getElementById('plotPointsBtn').addEventListener('click', () => {
   if (pdfOpen()) {
     const fig = window.pdfApi?.addGraph(g);
     if (!fig) { alert('Could not draw that graph on the PDF'); return; }
-    announce('Blank graph added. Place points on the grid.');
-    graphBox.close();
+    closeGraphBoxForPlotting();
     startPlot(fig);
     return;
   }
@@ -754,10 +879,9 @@ document.getElementById('plotPointsBtn').addEventListener('click', () => {
   graphs.push(g);
   graphs.sort((a, b) => a.after - b.after);
   showGraphs();
-  graphBox.close();
+  closeGraphBoxForPlotting();
   const fig = [...sheet.querySelectorAll(':scope > figure')].find(el => el.graph === g)
     || [...sheet.querySelectorAll(':scope > figure')].at(-1);
-  announce('Blank graph added. Place points on the grid.');
   if (fig) startPlot(fig);
 });
 
@@ -847,15 +971,17 @@ function moveSay() {
 }
 
 // Text version of a graph, for its caption and screen readers
-function describe({ eq, pts, join, dotted }) {
+function describe({ eq, pts, join, dotted, shade }) {
   const list = parts(eq).map(one => {
     const { v, op } = split(one);
     const side = v === 'x' ? (op[0] === '>' ? 'right' : 'left') : (op[0] === '>' ? 'above' : 'below');
     return (plainMath(one) || one) + (dotted || op === '<' || op === '>' ? ', dotted line' : '') + (op === '=' ? '' : ', shaded ' + side);
   });
   const P = parsePoints(pts).map(([x, y]) => '(' + x + ', ' + y + ')');
+  const side = pointSide({ eq, pts, join, shade });
+  const style = list.length ? '' : (dotted ? ', dotted line' : '') + (side ? ', shaded ' + side : '');
   return 'Graph' + (list.length ? ' of ' + list.join('; and ') : '') +
-    (P.length ? ' with points ' + P.join(', ') + (join && P.length > 1 ? ', connected in order' : '') : '');
+    (P.length ? ' with points ' + P.join(', ') + (join && P.length > 1 ? ', connected in order' + style : '') : '');
 }
 
 // --- Lines ---
@@ -1866,6 +1992,7 @@ customElements.whenDefined('math-field').then(() => {
         }).map(g => {
           const kept = { page: g.page, x: g.x, y: g.y, eq: String(g.eq || ''), pts: String(g.pts || ''),
             join: !!g.join, dotted: !!g.dotted };
+          if (g.shade === 'above' || g.shade === 'below') kept.shade = g.shade;
           if (typeof g.width === 'string' && /^\d+(\.\d+)?%$/.test(g.width)) kept.width = g.width;
           if (Array.isArray(g.view) && g.view.length === 4 && g.view.every(n => Number.isFinite(Number(n)))) {
             kept.view = g.view.map(Number);
