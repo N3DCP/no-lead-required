@@ -242,6 +242,13 @@ const parsePoints = s => [...s.replace(/−/g, '-').matchAll(/\(\s*(-?\d*\.?\d+)
 // Separate an equation or inequality into its parts
 function split(eq) {
   const t = plainMath(eq).replace(/≤/g, '<=').replace(/≥/g, '>=');
+  // "2x + 1 = y" and "3 < x" have the variable last. Turn them around, and the sign with them.
+  // An x on both sides, such as 2x + 1 = x, is not a line to draw, so it is left as it is.
+  const last = t.match(/^(.+?)(<=|>=|<|>|=)\s*(x|y|f\(x\))\s*$/i);
+  if (last && (last[3].toLowerCase() !== 'x' || !/[xy]/i.test(last[1]))) {
+    const turned = { '<': '>', '>': '<', '<=': '>=', '>=': '<=', '=': '=' };
+    return { v: last[3].toLowerCase() === 'x' ? 'x' : 'y', op: turned[last[2]], rhs: last[1] };
+  }
   const m = t.match(/^\s*(x|y|f\(x\))\s*(<=|>=|<|>|=)(.*)$/i);
   return m ? { v: m[1].toLowerCase() === 'x' ? 'x' : 'y', op: m[2], rhs: m[3] } : { v: 'y', op: '=', rhs: t };
 }
@@ -1017,13 +1024,13 @@ function addLine(after, value = '') {
     return run(sel, ...rest);
   };
 
-  // Enter adds a line; Backspace removes an empty one
+  // Enter adds a line; Backspace or Delete removes an empty one
   f.addEventListener('keydown', e => {
     if (e.key === 'Enter' && f.mode !== 'latex') {
       e.preventDefault();
       e.stopPropagation();
       newLine();
-    } else if (e.key === 'Backspace' && f.value === '' && lines().length > 1) {
+    } else if ((e.key === 'Backspace' || e.key === 'Delete') && f.value === '' && lines().length > 1) {
       e.preventDefault();
       const i = lines().indexOf(f);
       const prev = lines()[i - 1];
@@ -1280,7 +1287,9 @@ customElements.whenDefined('math-field').then(() => {
     const open = reported > 0;
     // With the keyboard open the bar shrinks to a few buttons, to show more page
     document.body.classList.toggle('kb-open', open);
-    document.getElementById('keyboardBtn').textContent = open ? 'Close keyboard' : 'Math keyboard';
+    const keyboardBtn = document.getElementById('keyboardBtn');
+    keyboardBtn.textContent = open ? 'Close keyboard' : 'Math keyboard';
+    keyboardBtn.setAttribute('aria-expanded', open ? 'true' : 'false');
     document.body.classList.remove('kb-capped');
     document.documentElement.style.removeProperty('--kb-cap');
     // Measure the keyboard after a previous cap is cleared
@@ -2194,7 +2203,15 @@ customElements.whenDefined('math-field').then(() => {
           const replaceNote = (keys && Object.keys(keys).length) || Object.keys(prefs).length
             ? ' Shortcuts and settings that can be read will replace the ones saved here.'
             : '';
-          if (!confirm(note + 'Restore ' + found.length + ' worksheet(s)?' + skipNote
+          // Name only what this file holds. A damaged backup can have PDFs left but no worksheets.
+          const holds = [];
+          if (found.length) holds.push(found.length + ' worksheet(s)');
+          if (restoredFiles.length) holds.push(restoredFiles.length + ' PDF file(s)');
+          if (pdfEntries.length) holds.push('PDF answers and graphs');
+          if (keys && Object.keys(keys).length) holds.push('shortcuts');
+          if (Object.keys(prefs).length) holds.push('settings');
+          const contents = holds.join(', ');
+          if (!confirm(note + 'Restore ' + contents + '?' + skipNote
               + ' Current worksheets stay.' + replaceNote)) {
             if (status) status.textContent = 'Restore cancelled. Nothing was changed.';
             announce('Restore cancelled. Nothing was changed.');
@@ -2262,8 +2279,8 @@ customElements.whenDefined('math-field').then(() => {
             // Answers can still be kept when no PDF file in this backup could be read
             pdfNote = ' PDF answers were restored. Open the same PDF to see those answers.';
           }
-          const done = note + 'Restored ' + found.length + ' worksheet(s).' + skipNote
-            + ' Pick one from the list.' + pdfNote;
+          const done = note + 'Restored ' + contents + '.' + skipNote
+            + (found.length ? ' Pick a worksheet from the list.' : '') + pdfNote;
           if (status) status.textContent = done;
           alert(done);
         } catch (err) {
