@@ -1775,7 +1775,15 @@ customElements.whenDefined('math-field').then(() => {
           const replaceNote = (keys && Object.keys(keys).length) || Object.keys(prefs).length
             ? ' Shortcuts and settings that can be read will replace the ones saved here.'
             : '';
-          if (!confirm(note + 'Restore ' + found.length + ' worksheet(s)?' + skipNote
+          // Name only what this file holds. A damaged backup can have PDFs left but no worksheets.
+          const holds = [];
+          if (found.length) holds.push(found.length + ' worksheet(s)');
+          if (restoredFiles.length) holds.push(restoredFiles.length + ' PDF file(s)');
+          if (pdfEntries.length) holds.push('PDF answers and graphs');
+          if (keys && Object.keys(keys).length) holds.push('shortcuts');
+          if (Object.keys(prefs).length) holds.push('settings');
+          const contents = holds.join(', ');
+          if (!confirm(note + 'Restore ' + contents + '?' + skipNote
               + ' Current worksheets stay.' + replaceNote)) {
             if (status) status.textContent = 'Restore cancelled. Nothing was changed.';
             announce('Restore cancelled. Nothing was changed.');
@@ -1843,8 +1851,8 @@ customElements.whenDefined('math-field').then(() => {
             // Answers can still be kept when no PDF file in this backup could be read
             pdfNote = ' PDF answers were restored. Open the same PDF to see those answers.';
           }
-          const done = note + 'Restored ' + found.length + ' worksheet(s).' + skipNote
-            + ' Pick one from the list.' + pdfNote;
+          const done = note + 'Restored ' + contents + '.' + skipNote
+            + (found.length ? ' Pick a worksheet from the list.' : '') + pdfNote;
           if (status) status.textContent = done;
           alert(done);
         } catch (err) {
