@@ -161,7 +161,8 @@ function closeTruncatedJson(text) {
     let end = i + 1;
     while (end < text.length && /[0-9eE+.\-a-z]/.test(text[end])) end++;
     expect = 'comma';
-    mark(end);
+    // At the very end of the file this may be half a value, such as "tru" or "-", so leave it out
+    if (end < text.length) mark(end);
     i = end - 1;
   }
 
