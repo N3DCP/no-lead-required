@@ -213,7 +213,11 @@
     comboIn.value = keys;
   });
   document.getElementById('bindBtn').addEventListener('click', () => {
-    if (!comboIn.value) { alert('Click the first box and press the keys you want'); return; }
+    if (!comboIn.value) {
+      alert('Press the keys you want in the first box, then choose Add shortcut');
+      comboIn.focus();
+      return;
+    }
     binds[comboIn.value] = pick.value;
     comboIn.value = '';
     store();

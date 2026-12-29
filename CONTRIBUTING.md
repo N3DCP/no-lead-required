@@ -48,7 +48,13 @@ The app must keep working offline. Do not add a build step, a bundler, or a requ
 
 ### How to test a change
 
-There is no automated test suite yet. Test in a real browser.
+The backup code has automated tests. With Node.js 22 or newer, run them from the repository folder:
+
+```bash
+node --test
+```
+
+Nothing needs to be installed first. Everything else is tested by hand in a real browser.
 
 After any change, check:
 

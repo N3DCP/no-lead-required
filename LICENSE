@@ -16,7 +16,7 @@ including for school or work, as long as you follow these rules:
 The copyright holder may accept voluntary donations. Donations are never
 required to use the software.
 
-Third-party libraries (MathLive, PDF.js) are covered by their own licenses,
+Third-party libraries (MathLive, PDF.js, html2canvas) are covered by their own licenses,
 not this one.
 
 The software is provided "as is", without warranty of any kind. The author
