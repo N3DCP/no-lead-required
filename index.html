@@ -66,8 +66,9 @@
     </form>
   </dialog>
 
-  <dialog id="graphBox" aria-label="Draw a graph">
+  <dialog id="graphBox" aria-labelledby="graphTitle">
     <form method="dialog">
+      <h2 id="graphTitle">Draw a graph</h2>
       <p class="hint" id="graphHint">The current worksheet line is filled in when it has math. Fractions such as y = (1/2)x and the stored fraction form both work.</p>
       <label>Equations (one per line) <textarea id="eqIn" rows="4" placeholder="y = x^2&#10;y > 2x + 1" style="display:block;width:100%;margin:4px 0 12px;padding:8px;font:inherit"></textarea></label>
       <button class="tool" type="button" id="useLineBtn">Use current line</button>
@@ -104,8 +105,9 @@
 
   <!-- Bottom bar. Math symbols live on the pop-up keyboard, set up in the script.
        The script opens that keyboard on a tablet or desktop. A phone keeps it closed until Math keyboard is used. -->
-  <dialog id="keysBox" aria-label="Keyboard shortcuts">
+  <dialog id="keysBox" aria-labelledby="keysTitle">
     <form method="dialog">
+      <h2 id="keysTitle">Keyboard shortcuts</h2>
       <label>Press the keys <input type="text" id="comboIn" placeholder="e.g. Alt+F" readonly></label>
       <label>Symbol <select id="symbolPick" style="width:100%;padding:8px;margin:4px 0"></select></label>
       <button class="tool primary" type="button" id="bindBtn">Add shortcut</button>
@@ -116,8 +118,9 @@
   </dialog>
 
   <!-- Keyboard path to the same symbols as the on-screen math keyboard -->
-  <dialog id="symbolsBox" aria-label="Math symbols">
+  <dialog id="symbolsBox" aria-labelledby="symbolsTitle">
     <form method="dialog">
+      <h2 id="symbolsTitle">Math symbols</h2>
       <p class="hint">Arrow keys move through the list. Enter inserts the symbol. Escape closes.</p>
       <div id="symbolList" role="listbox" tabindex="0" aria-label="Math symbols"></div>
       <button class="tool">Close</button>
@@ -125,8 +128,9 @@
   </dialog>
 
   <!-- Phone More list: Print / PDF, Email, and the rest of the toolbar -->
-  <dialog id="moreBox" aria-label="More tools">
+  <dialog id="moreBox" aria-labelledby="moreTitle">
     <form method="dialog">
+      <h2 id="moreTitle">More tools</h2>
       <div id="moreList"></div>
       <button class="tool">Close</button>
     </form>
