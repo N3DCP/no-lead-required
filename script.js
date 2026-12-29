@@ -600,13 +600,13 @@ function addLine(after, value = '') {
     return run(sel, ...rest);
   };
 
-  // Enter adds a line; Backspace removes an empty one
+  // Enter adds a line; Backspace or Delete removes an empty one
   f.addEventListener('keydown', e => {
     if (e.key === 'Enter' && f.mode !== 'latex') {
       e.preventDefault();
       e.stopPropagation();
       newLine();
-    } else if (e.key === 'Backspace' && f.value === '' && lines().length > 1) {
+    } else if ((e.key === 'Backspace' || e.key === 'Delete') && f.value === '' && lines().length > 1) {
       e.preventDefault();
       const i = lines().indexOf(f);
       const prev = lines()[i - 1];
