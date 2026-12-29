@@ -862,7 +862,9 @@ customElements.whenDefined('math-field').then(() => {
     const open = reported > 0;
     // With the keyboard open the bar shrinks to a few buttons, to show more page
     document.body.classList.toggle('kb-open', open);
-    document.getElementById('keyboardBtn').textContent = open ? 'Close keyboard' : 'Math keyboard';
+    const keyboardBtn = document.getElementById('keyboardBtn');
+    keyboardBtn.textContent = open ? 'Close keyboard' : 'Math keyboard';
+    keyboardBtn.setAttribute('aria-expanded', open ? 'true' : 'false');
     document.body.classList.remove('kb-capped');
     document.documentElement.style.removeProperty('--kb-cap');
     // Measure the keyboard after a previous cap is cleared
