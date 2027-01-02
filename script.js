@@ -1,6 +1,32 @@
 // The site's name. Change it here: the browser tab follows.
 const SITE_NAME = 'No Lead Required';
-document.title = SITE_NAME;
+// Search engines read the title in the HTML. The tab switches to the worksheet
+// name after the page is used, so a fresh crawl does not pick up Worksheet 1.
+const SEARCH_TITLE = document.title;
+let sheetTabTitle = SEARCH_TITLE;
+let tabFollowsSheet = false;
+
+function showSheetTabTitle() {
+  document.title = tabFollowsSheet ? sheetTabTitle : SEARCH_TITLE;
+}
+
+function setSheetTabTitle(name) {
+  const clean = String(name || '').trim() || 'Untitled';
+  sheetTabTitle = clean + ' - ' + SITE_NAME;
+  showSheetTabTitle();
+}
+
+function followSheetInTab() {
+  if (tabFollowsSheet) return;
+  tabFollowsSheet = true;
+  showSheetTabTitle();
+}
+
+// The page focuses a math line on its own, and an automated render can report
+// window focus, so the tab waits until the person actually uses the page.
+['pointerdown', 'keydown', 'touchstart', 'mousemove'].forEach(type => {
+  window.addEventListener(type, followSheetInTab, { once: true, passive: true });
+});
 
 // HOW THIS SCRIPT WORKS
 // Each line of work is its own <math-field> element (from MathLive) inside #sheet.
@@ -1699,7 +1725,7 @@ customElements.whenDefined('math-field').then(() => {
       function persist() {
         // While a PDF is open, the tab and title box belong to that PDF, not the hidden typed worksheet
         if (!window.pdfApi?.isOpen?.()) {
-          document.title = (db.list[db.current].title.trim() || 'Untitled') + ' - ' + SITE_NAME;
+          setSheetTabTitle(db.list[db.current].title);
           const heading = document.getElementById('docTitle');
           if (document.activeElement !== heading) heading.value = db.list[db.current].title;
         }
@@ -2434,7 +2460,8 @@ function updateFavicon() {
     ? '<rect width="64" height="64" rx="14" fill="#0f172a"/>' + rainbow + line(root, '#000', 8) + line(root, '#fff', 4)
     : `<rect x="2" y="2" width="60" height="60" rx="12" fill="${bar}" stroke="${bright}" stroke-width="3"/>` + line(root, bright, 5);
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">${art}</svg>`;
-  document.querySelector('link[rel="icon"]').href = 'data:image/svg+xml,' + encodeURIComponent(svg);
+  const icon = document.getElementById('themeIcon');
+  if (icon) icon.href = 'data:image/svg+xml,' + encodeURIComponent(svg);
 }
 // themes and color pickers both change the page's style, so watch that
 new MutationObserver(updateFavicon).observe(document.documentElement, { attributes: true, attributeFilter: ['style'] });
@@ -2449,6 +2476,8 @@ if ('serviceWorker' in navigator && location.protocol !== 'file:') {
 window.addEventListener('beforeprint', () => {
   if (document.activeElement?.tagName === 'MATH-FIELD') document.activeElement.blur();
   window.mathVirtualKeyboard?.hide();
+  // Print uses the tab title as the file name, so show the worksheet name first.
+  followSheetInTab();
 });
 
 // Used by the Print and Save as PDF buttons. The short wait lets the cursor disappear.
