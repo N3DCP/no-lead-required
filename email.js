@@ -87,8 +87,8 @@
     copy.querySelectorAll('input').forEach(input => {
       if (!input.value) input.placeholder = '';
     });
-    copy.querySelectorAll('figure button, .graph-plot-hint, .graph-note, .plot-cursor').forEach(el => el.remove());
-    copy.querySelectorAll('figure.plotting').forEach(fig => fig.classList.remove('plotting'));
+    copy.querySelectorAll('figure button, .graph-plot-hint, .graph-note, .graph-geo-name, .plot-cursor').forEach(el => el.remove());
+    copy.querySelectorAll('figure.plotting, figure.drawing').forEach(fig => fig.classList.remove('plotting', 'drawing'));
     // A cloned canvas is blank. Copy the drawn PDF page onto it.
     const from = source.querySelectorAll('canvas');
     copy.querySelectorAll('canvas').forEach((canvas, i) => {

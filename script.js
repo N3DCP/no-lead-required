@@ -333,8 +333,11 @@ function labelSpots(dots, line, numbers) {
 
 // Build one graph as an SVG string: grid, curves, shading, then points.
 // R is the largest value shown on each axis; at() converts math units to pixels.
-function drawGraph({ eq, pts, join, dotted, shade: pointShade, view }) {
-  const P = parsePoints(pts);
+function drawGraph(spec) {
+  const { eq, pts, join, dotted, shade: pointShade, view } = spec;
+  // Geometry uses the same grid, then draws named points and school figures on it
+  const geoOn = typeof isGeo === 'function' && isGeo(spec);
+  const P = geoOn ? geoPoints(spec) : parsePoints(pts);
   const R = Math.ceil(Math.max(10, ...P.flat().map(v => Math.abs(v) * 1.1)));
   const [x0, x1, y0, y1] = view || [-R, R, -R, R];          // the part of the plane shown
   const atX = x => 10 + (x - x0) * 380 / (x1 - x0);         // math units to pixels
@@ -413,6 +416,10 @@ function drawGraph({ eq, pts, join, dotted, shade: pointShade, view }) {
     });
     g += overlap;
   }
+  if (geoOn) {
+    g += drawGeoShapes(spec, { atX, atY, x0, x1, y0, y1, clamp, safe });
+    return `<svg viewBox="0 0 400 400" font-size="10" fill="currentColor" text-anchor="middle">${g}${labels.join('')}</svg>`;
+  }
   const inside = P.filter(([x, y]) => x >= x0 && x <= x1 && y >= y0 && y <= y1);
   let path = [];                           // the connected line, in pixels
   if (join && P.length > 1) {
@@ -442,7 +449,7 @@ function drawGraph({ eq, pts, join, dotted, shade: pointShade, view }) {
 
 // Same window and grid spacing drawGraph uses, so a hand-placed point lands on a grid line
 function graphView(g) {
-  const P = parsePoints(g.pts);
+  const P = typeof isGeo === 'function' && isGeo(g) ? geoPoints(g) : parsePoints(g.pts);
   const R = Math.ceil(Math.max(10, ...P.flat().map(v => Math.abs(v) * 1.1)));
   return g.view || [-R, R, -R, R];
 }
@@ -543,6 +550,7 @@ function stopPlot(quiet) {
 function startPlot(fig) {
   if (plotting?.fig === fig) { stopPlot(); return; }
   stopPlot(true);
+  if (typeof stopDraw === 'function') stopDraw(true);
   const view = graphView(fig.graph);
   const start = snapPlotPoint(fig.graph, 0 >= view[0] && 0 <= view[1] ? 0 : (view[0] + view[1]) / 2,
     0 >= view[2] && 0 <= view[3] ? 0 : (view[2] + view[3]) / 2);
@@ -664,6 +672,10 @@ function changePointStyle(fig, change) {
 }
 function decorateGraph(fig) {
   if (!fig?.graph || fig.querySelector('.graph-plot')) return;
+  if (typeof isGeo === 'function' && isGeo(fig.graph) && typeof decorateGeo === 'function') {
+    decorateGeo(fig);
+    return;
+  }
   const remove = fig.querySelector('.graph-remove');
   const plot = document.createElement('button');
   plot.type = 'button';
@@ -760,6 +772,7 @@ function readGraphs() {
 // Redraw all graphs from the list and save them
 function showGraphs() {
   if (plotting && sheet.contains(plotting.fig)) stopPlot(true);
+  if (typeof drawing !== 'undefined' && drawing && sheet.contains(drawing.fig) && typeof stopDraw === 'function') stopDraw(true);
   sheet.querySelectorAll(':scope > figure').forEach(f => f.remove());
   const all = lines();
   graphs.forEach((g, i) => {
@@ -917,6 +930,33 @@ document.getElementById('plotPointsBtn').addEventListener('click', () => {
     || [...sheet.querySelectorAll(':scope > figure')].at(-1);
   if (fig) startPlot(fig);
 });
+// A blank grid for school geometry. Equation graphing and Plot points stay as they are.
+document.getElementById('geometryBtn').addEventListener('click', () => {
+  const g = { kind: 'geometry', eq: '', pts: '', join: false, dotted: false, geo: typeof emptyGeo === 'function' ? emptyGeo() : {} };
+  const typed = ['x0', 'x1', 'y0', 'y1'].map(id => document.getElementById(id).value.trim());
+  if (typed.some(v => v !== '')) {
+    const view = typed.map((v, i) => v === '' ? (i % 2 ? 10 : -10) : Number(v));
+    if (!(view[0] < view[1] && view[2] < view[3])) { alert('In each range, the first number must be smaller'); return; }
+    g.view = view;
+  }
+  if (pdfOpen()) {
+    const fig = window.pdfApi?.addGraph(g);
+    if (!fig) { alert('Could not draw that geometry figure on the PDF'); return; }
+    closeGraphBoxForPlotting();
+    startDraw(fig);
+    return;
+  }
+  readGraphs();
+  const at = lines().indexOf(active);
+  g.after = at < 0 ? lines().length : at + (lines()[at].value === '' ? 0 : 1);
+  graphs.push(g);
+  graphs.sort((a, b) => a.after - b.after);
+  showGraphs();
+  closeGraphBoxForPlotting();
+  const fig = [...sheet.querySelectorAll(':scope > figure')].find(el => el.graph === g)
+    || [...sheet.querySelectorAll(':scope > figure')].at(-1);
+  if (fig) startDraw(fig);
+});
 
 // Mark where fractions, roots and powers end, so (a/b)/c and a/(b/c) do not sound the same.
 // MathLive says "End fraction" and "End square root" only when a part holds more than one
@@ -1004,7 +1044,9 @@ function moveSay() {
 }
 
 // Text version of a graph, for its caption and screen readers
-function describe({ eq, pts, join, dotted, shade }) {
+function describe(graph) {
+  if (typeof isGeo === 'function' && isGeo(graph) && typeof describeGeo === 'function') return describeGeo(graph);
+  const { eq, pts, join, dotted, shade } = graph;
   const list = parts(eq).map(one => {
     const { v, op } = split(one);
     const side = v === 'x' ? (op[0] === '>' ? 'right' : 'left') : (op[0] === '>' ? 'above' : 'below');
@@ -2031,6 +2073,11 @@ customElements.whenDefined('math-field').then(() => {
           if (typeof g.width === 'string' && /^\d+(\.\d+)?%$/.test(g.width)) kept.width = g.width;
           if (Array.isArray(g.view) && g.view.length === 4 && g.view.every(n => Number.isFinite(Number(n)))) {
             kept.view = g.view.map(Number);
+          }
+          // Geometry figures keep named points, drawings, measurements, and trig with the PDF
+          if (typeof isGeo === 'function' && isGeo(g) && typeof cleanGeo === 'function') {
+            kept.kind = 'geometry';
+            kept.geo = cleanGeo(g.geo);
           }
           return kept;
         });

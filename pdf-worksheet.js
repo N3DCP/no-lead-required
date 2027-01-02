@@ -373,6 +373,11 @@
     };
     if (Array.isArray(spec.view)) g.view = spec.view;
     if (spec.width) g.width = spec.width;
+    // Geometry data stays with the figure so a PDF save, Undo, and backup can put it back
+    if (spec.kind === 'geometry' || spec.geo) {
+      g.kind = 'geometry';
+      g.geo = typeof cleanGeo === 'function' ? cleanGeo(spec.geo) : spec.geo;
+    }
     // Shading stays last, as it is on a graph being edited. Undo compares saved text, so another order would look like an edit.
     if (spec.shade) g.shade = spec.shade;
     let svg;
@@ -489,7 +494,9 @@
     // A blank grid gets a longer caption once it has points, so look first for a place with room for one
     if (!fig.graph.eq && !fig.graph.pts) {
       const caption = fig.querySelector('figcaption'), short = caption.textContent;
-      caption.textContent = describe({ eq: '', pts: '(-5, -5) (-5, 5) (5, 5)', join: true, dotted: true, shade: 'above' });
+      caption.textContent = fig.graph.kind === 'geometry'
+        ? describe({ kind: 'geometry', geo: { points: [{ n: 'A', x: -5, y: -5 }, { n: 'B', x: 5, y: -5 }, { n: 'C', x: 0, y: 5 }], segs: [{ a: 'A', b: 'B' }, { a: 'B', b: 'C' }, { a: 'C', b: 'A' }], lines: [], rays: [], circles: [], angles: [], tris: [{ a: 'A', b: 'B', c: 'C' }], marks: [{ kind: 'len', a: 'A', b: 'B' }], labels: [] } })
+        : describe({ eq: '', pts: '(-5, -5) (-5, 5) (5, 5)', join: true, dotted: true, shade: 'above' });
       const roomy = fit();
       caption.textContent = short;
       if (roomy) return;
