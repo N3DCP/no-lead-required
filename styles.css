@@ -353,6 +353,15 @@ body, body .ML__keyboard {
 }
 .page figure.pdf-graph:focus-visible { outline: 3px solid #facc15; outline-offset: 2px; }
 .page figure.pdf-graph button { background: #fff; }
+/* A PDF graph caption wraps as one block inside the figure, the same way a typed worksheet caption does. */
+.page figure.pdf-graph figcaption {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: break-word;
+  text-align: start;
+}
 /* A PDF page has little room, so these show only while plotting */
 .page figure.pdf-graph:not(.plotting) :is(.graph-connect, .graph-line, .graph-shade, .graph-note, .graph-tool, .graph-geo-name) { display: none; }
 .page figure.pdf-graph.plotting { z-index: 4; background: #fff; cursor: default; touch-action: pan-y; }
