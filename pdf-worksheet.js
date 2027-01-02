@@ -461,7 +461,8 @@
 
   // Put a new graph where its picture, caption, and Remove button stay clear
   // of other answers and graphs. If the usual size will not fit, use a narrower graph.
-  function settleGraph(fig, preferX, preferY) {
+  // A finished figure already has its real caption, so keep that height when moving it.
+  function settleGraph(fig, preferX, preferY, useCurrentCaption) {
     const page = fig.parentNode;
     const tryAt = (x, y) => {
       fig.style.left = x + '%';
@@ -492,7 +493,7 @@
       return false;
     };
     // A blank grid gets a longer caption once it has points, so look first for a place with room for one
-    if (!fig.graph.eq && !fig.graph.pts) {
+    if (!useCurrentCaption && !fig.graph.eq && !fig.graph.pts) {
       const caption = fig.querySelector('figcaption'), short = caption.textContent;
       caption.textContent = fig.graph.kind === 'geometry'
         ? describe({ kind: 'geometry', geo: { points: [{ n: 'A', x: -5, y: -5 }, { n: 'B', x: 5, y: -5 }, { n: 'C', x: 0, y: 5 }], segs: [{ a: 'A', b: 'B' }, { a: 'B', b: 'C' }, { a: 'C', b: 'A' }], lines: [], rays: [], circles: [], angles: [], tris: [{ a: 'A', b: 'B', c: 'C' }], marks: [{ kind: 'len', a: 'A', b: 'B' }], labels: [] } })
@@ -507,6 +508,33 @@
     placeGraph(fig, preferX, preferY);
   }
 
+  // A geometry caption is long. If two graphs share a place, the captions run together
+  // and pieces of text sit beside the figure. Move a graph that covers another so each caption stays one block.
+  function clearCaptionOverlap(page) {
+    if (!page?.classList?.contains('page')) return;
+    const figs = [...page.querySelectorAll('figure.pdf-graph')];
+    const overlaps = fig => {
+      const box = boxOnPage(page, fig);
+      return figs.some(other => other !== fig && other.isConnected && boxesOverlap(box, boxOnPage(page, other)));
+    };
+    if (!figs.some(fig => fig.graph?.kind === 'geometry' && overlaps(fig))) return;
+    const placeClear = fig => settleGraph(fig, Number(fig.dataset.x) || 0, Number(fig.dataset.y) || 0, true);
+    figs.forEach(fig => { if (overlaps(fig)) placeClear(fig); });
+    for (let i = 0; i < figs.length; i++) {
+      for (let j = i + 1; j < figs.length; j++) {
+        const earlier = figs[i], later = figs[j];
+        if (!earlier.isConnected || !later.isConnected) continue;
+        if (!boxesOverlap(boxOnPage(page, earlier), boxOnPage(page, later))) continue;
+        // The later graph can block every free place. Hide it, move the earlier graph, then place the later one again.
+        const display = later.style.display;
+        later.style.display = 'none';
+        placeClear(earlier);
+        later.style.display = display;
+        placeClear(later);
+      }
+    }
+  }
+
   // Add a graph from the Graph window. It sits near the focused answer when there is one.
   function addGraph(spec) {
     const field = active && active.isConnected && active.closest('#pdfPages') ? active : null;
@@ -517,6 +545,7 @@
     const fig = mountGraph(page, x, y, spec);
     if (fig) {
       settleGraph(fig, x, y);
+      clearCaptionOverlap(page);
       saveBoxes();
       fig.focus();
       fig.scrollIntoView({ block: 'nearest' });
@@ -535,6 +564,7 @@
     holder.querySelectorAll('math-field, figure.pdf-graph').forEach(el => el.remove());
     work.boxes.forEach(b => holder.children[b.page - 1] && addBox(holder.children[b.page - 1], b.x, b.y, b.value));
     work.graphs.forEach(g => holder.children[g.page - 1] && mountGraph(holder.children[g.page - 1], g.x, g.y, g));
+    [...holder.children].forEach(clearCaptionOverlap);
     const now = [...holder.querySelectorAll('math-field')];
     const same = snapshotBoxes().findIndex(b => b.page === page && b.x === x && b.y === y);
     active = now[same] || (now.length === before.length && now[at]) || null;
@@ -701,9 +731,12 @@
     loading = true;
     work.boxes.forEach(b => pages[b.page - 1] && addBox(pages[b.page - 1], b.x, b.y, b.value));
     work.graphs.forEach(g => pages[g.page - 1] && mountGraph(pages[g.page - 1], g.x, g.y, g));
+    const placed = JSON.stringify(snapshotGraphs());
+    pages.forEach(clearCaptionOverlap);
     // Rewrite an older list of answers into the current save, including an empty graph list.
     // loading stays true so this rewrite is not a new Undo step.
-    if (Array.isArray(saved) && localStorage.getItem(storeKey) != null) saveBoxes();
+    // A moved graph is saved too, so the next open keeps each caption clear.
+    if ((Array.isArray(saved) && localStorage.getItem(storeKey) != null) || JSON.stringify(snapshotGraphs()) !== placed) saveBoxes();
     loading = false;
     announce('PDF opened, ' + pages.length + (pages.length === 1 ? ' page' : ' pages') + warning);
     document.dispatchEvent(new Event('nlr-pdf-opened'));
@@ -758,6 +791,7 @@
     // Placed points make the caption longer, which can push a low graph past the end of the page
     donePlotting: fig => {
       placeGraph(fig, Number(fig.dataset.x), Number(fig.dataset.y));
+      clearCaptionOverlap(fig.parentNode);
       saveBoxes();
     },
     addAnswer,
