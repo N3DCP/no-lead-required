@@ -3,6 +3,9 @@
 
 The website does not load these files. Running this script only regenerates the
 downloadable .streamDeckProfile archives in this folder.
+
+The opening page also has Graph, Plot points, Geometry, and the drawing keys.
+Those keys send the Ctrl+Alt+Shift shortcuts the worksheet already accepts.
 """
 from __future__ import annotations
 
@@ -87,8 +90,55 @@ DEVICES = {
 VK = {
     **{chr(c): c for c in range(ord("A"), ord("Z") + 1)},
     **{str(d): 48 + d for d in range(10)},
-    "Backspace": 8, "Enter": 13, "ArrowLeft": 37, "ArrowRight": 39,
+    "Backspace": 8, "Enter": 13, "Escape": 27,
+    "ArrowLeft": 37, "ArrowUp": 38, "ArrowRight": 39, "ArrowDown": 40,
 }
+
+# Graph, Plot points, Geometry, and trig. Actions are the keys the worksheet accepts.
+# A 15-key deck keeps the start keys on the opening page and the drawing tools on later pages.
+# A Stream Deck XL fits the same keys on the opening page.
+START_15 = [
+    ("Graph", "hotkey:Ctrl+Alt+Shift+G"), ("Plot", "hotkey:Ctrl+Alt+Shift+P"),
+    ("Geom", "hotkey:Ctrl+Alt+Shift+E"), ("Draw", "hotkey:Ctrl+Alt+Shift+D"),
+    ("Tools", "page:TOOLS"),
+    ("←", "key:ArrowLeft"), ("→", "key:ArrowRight"), ("↑", "key:ArrowUp"),
+    ("↓", "key:ArrowDown"), ("↵", "key:Enter"),
+]
+TOOLS_15 = [
+    [
+        ("Done", "hotkey:Ctrl+Alt+Shift+X"), ("Connect", "hotkey:Ctrl+Alt+Shift+C"),
+        ("Dotted", "hotkey:Ctrl+Alt+Shift+L"), ("Shade", "hotkey:Ctrl+Alt+Shift+S"),
+        ("Esc", "key:Escape"),
+        ("Point", "hotkey:Ctrl+Alt+Shift+1"), ("Seg", "hotkey:Ctrl+Alt+Shift+2"),
+        ("Line", "hotkey:Ctrl+Alt+Shift+3"), ("Ray", "hotkey:Ctrl+Alt+Shift+4"),
+        ("Next", "page:NEXT"),
+    ],
+    [
+        ("Circ", "hotkey:Ctrl+Alt+Shift+5"), ("Angle", "hotkey:Ctrl+Alt+Shift+6"),
+        ("Tri", "hotkey:Ctrl+Alt+Shift+7"), ("Meas", "hotkey:Ctrl+Alt+Shift+8"),
+        ("Trig", "hotkey:Ctrl+Alt+Shift+9"),
+        ("Name", "hotkey:Ctrl+Alt+Shift+0"), ("Label", "hotkey:Ctrl+Alt+Shift+B"),
+        ("Apply", "hotkey:Ctrl+Alt+Shift+A"), ("⌫", "key:Backspace"),
+        ("Prev", "page:PREV"),
+    ],
+]
+START_XL = [
+    ("Graph", "hotkey:Ctrl+Alt+Shift+G"), ("Plot", "hotkey:Ctrl+Alt+Shift+P"),
+    ("Geom", "hotkey:Ctrl+Alt+Shift+E"), ("Draw", "hotkey:Ctrl+Alt+Shift+D"),
+    ("Done", "hotkey:Ctrl+Alt+Shift+X"), ("Connect", "hotkey:Ctrl+Alt+Shift+C"),
+    ("Dotted", "hotkey:Ctrl+Alt+Shift+L"), ("Shade", "hotkey:Ctrl+Alt+Shift+S"),
+    ("Point", "hotkey:Ctrl+Alt+Shift+1"), ("Seg", "hotkey:Ctrl+Alt+Shift+2"),
+    ("Line", "hotkey:Ctrl+Alt+Shift+3"), ("Ray", "hotkey:Ctrl+Alt+Shift+4"),
+    ("Circ", "hotkey:Ctrl+Alt+Shift+5"), ("Angle", "hotkey:Ctrl+Alt+Shift+6"),
+    ("Tri", "hotkey:Ctrl+Alt+Shift+7"), ("Meas", "hotkey:Ctrl+Alt+Shift+8"),
+    ("Trig", "hotkey:Ctrl+Alt+Shift+9"), ("Name", "hotkey:Ctrl+Alt+Shift+0"),
+    ("Label", "hotkey:Ctrl+Alt+Shift+B"), ("Apply", "hotkey:Ctrl+Alt+Shift+A"),
+    ("←", "key:ArrowLeft"), ("→", "key:ArrowRight"), ("↑", "key:ArrowUp"),
+    ("↓", "key:ArrowDown"),
+]
+XL_BOTTOM_EXTRA = [
+    ("↵", "key:Enter"), ("⌫", "key:Backspace"), ("Esc", "key:Escape"),
+]
 
 
 def uid(name: str) -> str:
@@ -264,6 +314,11 @@ def build_device(kind: str) -> Path:
     tab_page_index = {}
 
     pages.append(("Tabs", [(name, "tab:" + name, True) for name in TABS]))
+    tools_page_index = None
+    if kind == "15-key":
+        tools_page_index = len(pages)
+        for n, group in enumerate(TOOLS_15, 1):
+            pages.append((f"Graph tools {n}", [(label, action, label in ("Next", "Prev")) for label, action in group]))
     for tab, keys in TABS.items():
         # First pass: see how many pages this tab needs if every page can hold `slots` keys
         tab_page_index[tab] = len(pages)
@@ -300,12 +355,14 @@ def build_device(kind: str) -> Path:
             if action.startswith("tab:"):
                 target = tab_page_index[action.split(":", 1)[1]]
                 row.append((label, f"page:{target}", True))
+            elif action == "page:TOOLS":
+                row.append((label, f"page:{tools_page_index}", True))
             elif action == "page:PREV":
                 row.append((label, f"page:{len(filled) - 1}", True))
             elif action == "page:NEXT":
                 row.append((label, f"page:{len(filled) + 1}", True))
             else:
-                row.append((label, action, False))
+                row.append((label, action, is_tab))
         filled.append((name, row))
 
     outer = uid(f"{kind}-outer")
@@ -345,8 +402,23 @@ def build_device(kind: str) -> Path:
             )
 
         if name == "Tabs":
-            # Opening page: the five math-keyboard tabs sit on the bottom row
+            # Opening page: Graph and drawing keys sit above the math-keyboard tabs
+            start = START_15 if kind == "15-key" else START_XL
+            for i, (label, action) in enumerate(start):
+                filled_action = f"page:{tools_page_index}" if action == "page:TOOLS" else action
+                put(i % cols, i // cols, label, filled_action, action == "page:TOOLS")
             for col, (label, action, is_tab) in enumerate(keys):
+                put(col, rows - 1, label, action, is_tab)
+            if kind == "XL":
+                for offset, (label, action) in enumerate(XL_BOTTOM_EXTRA):
+                    put(len(TABS) + offset, rows - 1, label, action, False)
+        elif name.startswith("Graph tools"):
+            for i, (label, action, is_tab) in enumerate(keys):
+                col, row = i % cols, i // cols
+                if row >= rows - 1:
+                    break
+                put(col, row, label, action, is_tab)
+            for col, (label, action, is_tab) in enumerate(tab_row):
                 put(col, rows - 1, label, action, is_tab)
         else:
             nav = [item for item in keys if item[0] in ("Prev", "Next")]
@@ -373,6 +445,13 @@ def build_device(kind: str) -> Path:
         for file in profile_dir.rglob("*"):
             if file.is_file():
                 zf.write(file, file.relative_to(work).as_posix())
+    for old in work.rglob("*"):
+        if old.is_file():
+            old.unlink()
+    for old in sorted(work.rglob("*"), reverse=True):
+        if old.is_dir():
+            old.rmdir()
+    work.rmdir()
     return out
 
 
