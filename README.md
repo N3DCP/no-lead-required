@@ -123,7 +123,7 @@ Work is saved only in your browser. Worksheet text stays in the browser's small 
 - `CNAME`: custom domain for GitHub Pages
 - `robots.txt` and `sitemap.xml`: tell search engines they may crawl the site
 - `1aef02a70e8e8e99f89849a18400c5a3.txt`: IndexNow key file so Bing can be told when the site changes
-- `icon-192.png` and `icon-512.png`: app icons
+- `favicon.ico`, `icon-192.png`, and `icon-512.png`: site and app icons
 - `docs/screenshots/`: pictures used in this README
 - `stream-deck/`: optional Stream Deck profiles. The website does not load these files.
 - `tests/`: automated tests for the backup code, run with `node --test`. The website does not load these files.

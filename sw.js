@@ -4,7 +4,7 @@
 // Works over https (such as GitHub Pages) or a local server.
 // A double-clicked file cannot use this service worker. That copy reads vendor/ directly.
 // Change this name when the saved files change, so browsers drop the previous offline copy.
-const CACHE = 'no-lead-v26';
+const CACHE = 'no-lead-v27';
 const FILES = [
   './',
   'index.html',
@@ -19,6 +19,7 @@ const FILES = [
   'vendor/html2canvas/html2canvas.min.js',
   'vendor/html2canvas/LICENSE',
   'manifest.json',
+  'favicon.ico',
   'icon-192.png',
   'icon-512.png',
   'sw.js',

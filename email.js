@@ -250,7 +250,8 @@
   }
 
   function pdfName() {
-    const base = document.title.replace(' - ' + SITE_NAME, '').trim() || 'worksheet';
+    const named = document.getElementById('docTitle')?.value.trim();
+    const base = named || document.title.replace(' - ' + SITE_NAME, '').trim() || 'worksheet';
     return base.replace(/[\\/:*?"<>|]+/g, ' ').trim() + '.pdf';
   }
 
@@ -312,7 +313,9 @@
       to.value = to.value || localStorage.getItem(KEY + '-prof') || '';
       mailWith.value = localStorage.getItem(KEY + '-mail') || 'app';
     } catch (e) {}
-    subject.value = document.title.replace(' - ' + SITE_NAME, '') + ', ' + new Date().toLocaleDateString();
+    const named = document.getElementById('docTitle')?.value.trim()
+      || document.title.replace(' - ' + SITE_NAME, '');
+    subject.value = named + ', ' + new Date().toLocaleDateString();
     box.showModal();
     to.focus();
     preparePdf();

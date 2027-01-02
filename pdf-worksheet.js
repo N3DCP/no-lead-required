@@ -671,8 +671,12 @@
     }
 
     holder.replaceChildren(...pages);
-    if (!document.body.classList.contains('pdf-open')) sheetTitle = document.title;
-    document.title = file.name.replace(/\.pdf$/i, '') + ' - ' + SITE_NAME;
+    if (!document.body.classList.contains('pdf-open')) {
+      sheetTitle = document.getElementById('docTitle')?.value || 'Untitled';
+    }
+    const pdfTab = file.name.replace(/\.pdf$/i, '') || 'PDF worksheet';
+    if (window.setSheetTabTitle) setSheetTabTitle(pdfTab);
+    else document.title = pdfTab + ' - ' + SITE_NAME;
     document.body.classList.add('pdf-open');
     fitPdfChrome();
     const heading = document.getElementById('docTitle');
@@ -722,7 +726,8 @@
     saveBoxes();
     holder.replaceChildren();
     document.body.classList.remove('pdf-open');
-    document.title = sheetTitle;
+    if (window.setSheetTabTitle) setSheetTabTitle(sheetTitle);
+    else document.title = sheetTitle;
     storeKey = '';
     try { localStorage.removeItem(KEY + '-pdf-open'); } catch (e) {}
     go(lastLine());
