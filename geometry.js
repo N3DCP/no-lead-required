@@ -222,19 +222,36 @@ function describeGeo(g) {
   return 'Geometry figure with ' + bits.join('. ');
 }
 
-// Draw named points and the school-geometry objects on the grid drawGraph already made
+// Draw named points and the school-geometry objects on the grid drawGraph already made.
+// Labels stay on the figure, but they are placed off the lines, circle, angle mark, and each other.
 function drawGeoShapes(g, view) {
   const { atX, atY, x0, x1, y0, y1, clamp, safe } = view;
   const geo = geoOf(g);
   const id = 'clip' + (++clipId);
   let out = `<clipPath id="${id}"><rect x="10" y="10" width="380" height="380"/></clipPath><g clip-path="url(#${id})">`;
+  const taken = [];
+  const hit = (a, b) => a.l < b.r && a.r > b.l && a.t < b.b && a.b > b.t;
+  const boxOf = (x, y, text) => {
+    const w = Math.max(12, String(text).length * 6.5);
+    return { l: x - w / 2 - 2, r: x + w / 2 + 2, t: y - 12, b: y + 4 };
+  };
+  const occupy = (x, y, r) => taken.push({ l: x - r, r: x + r, t: y - r, b: y + r });
+  const occupySeg = (x1, y1, x2, y2) => {
+    const n = Math.max(2, Math.ceil(Math.hypot(x2 - x1, y2 - y1) / 7));
+    for (let i = 0; i <= n; i++) occupy(x1 + (x2 - x1) * i / n, y1 + (y2 - y1) * i / n, 4);
+  };
   const stroke = (ends, extra) => {
     if (!ends) return;
-    out += `<line x1="${atX(ends[0].x)}" y1="${atY(ends[0].y)}" x2="${atX(ends[1].x)}" y2="${atY(ends[1].y)}" stroke="#dc2626" stroke-width="2"${extra || ''}/>`;
+    const x1p = atX(ends[0].x), y1p = atY(ends[0].y), x2p = atX(ends[1].x), y2p = atY(ends[1].y);
+    occupySeg(x1p, y1p, x2p, y2p);
+    out += `<line x1="${x1p}" y1="${y1p}" x2="${x2p}" y2="${y2p}" stroke="#dc2626" stroke-width="2"${extra || ''}/>`;
   };
   geo.tris.forEach(t => {
     const A = geoPoint(geo, t.a), B = geoPoint(geo, t.b), C = geoPoint(geo, t.c);
     if (!A || !B || !C) return;
+    occupySeg(atX(A.x), atY(A.y), atX(B.x), atY(B.y));
+    occupySeg(atX(B.x), atY(B.y), atX(C.x), atY(C.y));
+    occupySeg(atX(C.x), atY(C.y), atX(A.x), atY(A.y));
     out += `<polygon points="${atX(A.x)},${atY(A.y)} ${atX(B.x)},${atY(B.y)} ${atX(C.x)},${atY(C.y)}" fill="#dc2626" fill-opacity="0.08" stroke="#dc2626" stroke-width="2"/>`;
   });
   geo.lines.forEach(s => {
@@ -262,7 +279,12 @@ function drawGeoShapes(g, view) {
     const r = circleRadius(geo, c);
     if (!C || !(r > 0)) return;
     const rx = Math.abs(atX(C.x + r) - atX(C.x)), ry = Math.abs(atY(C.y + r) - atY(C.y));
-    out += `<ellipse cx="${atX(C.x)}" cy="${atY(C.y)}" rx="${rx}" ry="${ry}" fill="none" stroke="#dc2626" stroke-width="2"/>`;
+    const cx = atX(C.x), cy = atY(C.y);
+    for (let i = 0; i < 36; i++) {
+      const a = i / 36 * Math.PI * 2;
+      occupy(cx + rx * Math.cos(a), cy + ry * Math.sin(a), 4);
+    }
+    out += `<ellipse cx="${cx}" cy="${cy}" rx="${rx}" ry="${ry}" fill="none" stroke="#dc2626" stroke-width="2"/>`;
   });
   geo.angles.forEach(s => {
     const A = geoPoint(geo, s.a), V = geoPoint(geo, s.v), C = geoPoint(geo, s.c);
@@ -277,22 +299,77 @@ function drawGeoShapes(g, view) {
     if (Math.abs(deg - 90) < 1.5) {
       const u1 = [Math.cos(a1), Math.sin(a1)], u2 = [Math.cos(a2), Math.sin(a2)];
       const p1 = [vx + 12 * u1[0], vy + 12 * u1[1]], p2 = [vx + 12 * (u1[0] + u2[0]), vy + 12 * (u1[1] + u2[1])], p3 = [vx + 12 * u2[0], vy + 12 * u2[1]];
+      occupy(p1[0], p1[1], 5); occupy(p2[0], p2[1], 5); occupy(p3[0], p3[1], 5);
       out += `<polyline points="${p1[0]},${p1[1]} ${p2[0]},${p2[1]} ${p3[0]},${p3[1]}" fill="none" stroke="#1d4ed8" stroke-width="1.6"/>`;
     } else {
       const sweep = delta > 0 ? 1 : 0;
       const x1 = vx + r * Math.cos(a1), y1 = vy + r * Math.sin(a1);
       const x2 = vx + r * Math.cos(a2), y2 = vy + r * Math.sin(a2);
+      for (let i = 0; i <= 8; i++) {
+        const a = a1 + delta * i / 8;
+        occupy(vx + r * Math.cos(a), vy + r * Math.sin(a), 4);
+      }
       out += `<path d="M${x1} ${y1} A${r} ${r} 0 0 ${sweep} ${x2} ${y2}" fill="none" stroke="#1d4ed8" stroke-width="1.6"/>`;
     }
   });
+  geo.points.forEach(p => {
+    if (p.x < x0 || p.x > x1 || p.y < y0 || p.y > y1) return;
+    occupy(atX(p.x), atY(p.y), 7);
+    out += `<circle cx="${atX(p.x)}" cy="${atY(p.y)}" r="4" fill="#dc2626"/>`;
+  });
+  out += '</g>';
   const labelAt = (x, y, text, fill) => {
-    out += `<text x="${clamp(x, 18, 382)}" y="${clamp(y, 16, 392)}" fill="${fill || '#111'}" font-size="12" font-weight="bold" stroke="#fff" stroke-width="3" paint-order="stroke">${safe(text)}</text>`;
+    out += `<text x="${x}" y="${y}" fill="${fill || '#111'}" font-size="12" font-weight="bold" stroke="#fff" stroke-width="3" paint-order="stroke">${safe(text)}</text>`;
   };
+  const placeLabel = (text, fill, candidates) => {
+    let best = null;
+    candidates.forEach((spot, order) => {
+      const x = clamp(spot[0], 22, 378), y = clamp(spot[1], 18, 388);
+      const b = boxOf(x, y, text);
+      const outside = b.l < 12 || b.t < 12 || b.r > 388 || b.b > 392 ? 50 : 0;
+      const cost = order + outside + taken.filter(other => hit(b, other)).length * 14;
+      if (!best || cost < best.cost) best = { cost, x, y, b };
+    });
+    // If the best spot still covers another label, move this one down until both can be read.
+    for (let step = 0; step < 8 && taken.some(other => other.label && hit(best.b, other)); step++) {
+      best.y = clamp(best.y + 16, 18, 388);
+      best.b = boxOf(best.x, best.y, text);
+    }
+    best.b.label = true;
+    taken.push(best.b);
+    labelAt(best.x, best.y, text, fill);
+  };
+  const around = (x, y, dist) => [[0, -dist], [dist, -dist * 0.4], [-dist, -dist * 0.4], [dist, dist * 0.7], [-dist, dist * 0.7], [0, dist], [dist, 0], [-dist, 0]]
+    .map(([dx, dy]) => [x + dx, y + dy]);
+  const centroid = (() => {
+    const pts = geo.points.filter(p => p.x >= x0 && p.x <= x1 && p.y >= y0 && p.y <= y1);
+    if (!pts.length) return [200, 200];
+    return [pts.reduce((s, p) => s + atX(p.x), 0) / pts.length, pts.reduce((s, p) => s + atY(p.y), 0) / pts.length];
+  })();
+  geo.points.forEach(p => {
+    if (p.x < x0 || p.x > x1 || p.y < y0 || p.y > y1) return;
+    const lab = geo.labels.find(l => l.n === p.n);
+    const px = atX(p.x), py = atY(p.y);
+    const awayX = px - centroid[0], awayY = py - centroid[1], n = Math.hypot(awayX, awayY) || 1;
+    const spots = [[awayX / n * 16, awayY / n * 16 - 4], ...around(px, py, 16).map(([x, y]) => [x - px, y - py])]
+      .map(([dx, dy]) => [px + dx, py + dy]);
+    placeLabel(p.n + (lab ? ' ' + lab.text : ''), '#111', spots);
+  });
   geo.marks.forEach(m => {
     if (m.kind === 'len') {
       const A = geoPoint(geo, m.a), B = geoPoint(geo, m.b);
       if (!A || !B) return;
-      labelAt((atX(A.x) + atX(B.x)) / 2, (atY(A.y) + atY(B.y)) / 2 - 8, geoNice(geoLen(A, B)), '#111');
+      const mx = (atX(A.x) + atX(B.x)) / 2, my = (atY(A.y) + atY(B.y)) / 2;
+      let dx = atX(B.x) - atX(A.x), dy = atY(B.y) - atY(A.y);
+      const n = Math.hypot(dx, dy) || 1;
+      dx /= n; dy /= n;
+      const side = ((mx - centroid[0]) * -dy + (my - centroid[1]) * dx) >= 0 ? 1 : -1;
+      placeLabel(geoNice(geoLen(A, B)), '#111', [
+        [mx - dy * 14 * side, my + dx * 14 * side],
+        [mx + dy * 14 * side, my - dx * 14 * side],
+        [mx - dy * 22 * side, my + dx * 22 * side],
+        [mx, my - 16], [mx, my + 18]
+      ]);
     }
     if (m.kind === 'ang') {
       const A = geoPoint(geo, m.a), V = geoPoint(geo, m.v), C = geoPoint(geo, m.c);
@@ -300,24 +377,38 @@ function drawGeoShapes(g, view) {
       const vx = atX(V.x), vy = atY(V.y);
       const mx = (atX(A.x) + atX(C.x)) / 2, my = (atY(A.y) + atY(C.y)) / 2;
       const dx = mx - vx, dy = my - vy, n = Math.hypot(dx, dy) || 1;
-      labelAt(vx + dx / n * 28, vy + dy / n * 28, geoNice(angleDegrees(geo, m.a, m.v, m.c)) + '°', '#1d4ed8');
+      placeLabel(geoNice(angleDegrees(geo, m.a, m.v, m.c)) + '°', '#1d4ed8', [
+        [vx + dx / n * 34, vy + dy / n * 34],
+        [vx + dx / n * 46, vy + dy / n * 46],
+        [vx - dx / n * 28, vy - dy / n * 28],
+        ...around(vx, vy, 32)
+      ]);
     }
     if (m.kind === 'rad') {
       const C = geoPoint(geo, m.c);
       const r = circleRadius(geo, m);
       if (!C || !(r > 0)) return;
-      labelAt(atX(C.x) + Math.abs(atX(C.x + r) - atX(C.x)) * 0.55, atY(C.y) - 8, 'r = ' + geoNice(r), '#111');
+      const cx = atX(C.x), cy = atY(C.y), rx = Math.abs(atX(C.x + r) - cx);
+      placeLabel('r = ' + geoNice(r), '#111', [
+        [cx + rx * 0.72, cy - 14], [cx - rx * 0.72, cy - 14], [cx, cy - rx - 12], [cx + rx + 18, cy], [cx, cy + rx + 14]
+      ]);
     }
     if (m.kind === 'trig') {
       const A = geoPoint(geo, m.a), V = geoPoint(geo, m.v), C = geoPoint(geo, m.c);
       if (!A || !V || !C) return;
       const right = rightAngleAt(geo, m.a, m.v, m.c);
-      const deg = right ? '' : geoNice(angleDegrees(geo, m.a, m.v, m.c)) + '° ';
-      const t = right ? null : degTrig(angleDegrees(geo, m.a, m.v, m.c));
       if (!right) {
-        const text = deg + 'sin ' + geoNice(t.sin) + ' cos ' + geoNice(t.cos) + (t.tan == null ? '' : ' tan ' + geoNice(t.tan));
-        const cx = (atX(A.x) + atX(V.x) + atX(C.x)) / 3, cy = (atY(A.y) + atY(V.y) + atY(C.y)) / 3;
-        labelAt(cx, cy, text, '#1d4ed8');
+        const deg = angleDegrees(geo, m.a, m.v, m.c);
+        const t = degTrig(deg);
+        const text = geoNice(deg) + '° sin ' + geoNice(t.sin) + ' cos ' + geoNice(t.cos) + (t.tan == null ? '' : ' tan ' + geoNice(t.tan));
+        const vx = atX(V.x), vy = atY(V.y);
+        const awayX = vx - centroid[0], awayY = vy - centroid[1], n = Math.hypot(awayX, awayY) || 1;
+        placeLabel(text, '#1d4ed8', [
+          [vx + awayX / n * 36, vy + awayY / n * 36],
+          [vx + awayX / n * 52, vy + awayY / n * 52],
+          ...around(vx, vy, 40),
+          [200, 28], [200, 372], [70, 200], [330, 200]
+        ]);
       } else {
         const acute = [m.a, m.v, m.c].filter(n => n !== right);
         const hyp = geoLen(geoPoint(geo, acute[0]), geoPoint(geo, acute[1]));
@@ -326,19 +417,21 @@ function drawGeoShapes(g, view) {
           const other = acute.find(n => n !== name);
           const opp = geoLen(geoPoint(geo, right), geoPoint(geo, other));
           const adj = geoLen(P, geoPoint(geo, right));
-          labelAt(atX(P.x) + 14, atY(P.y) + 14,
-            'sin ' + geoNice(opp / hyp) + ' cos ' + geoNice(adj / hyp) + ' tan ' + geoNice(opp / adj), '#1d4ed8');
+          const text = name + ': sin ' + geoNice(opp / hyp) + ' cos ' + geoNice(adj / hyp) + ' tan ' + geoNice(opp / adj);
+          const px = atX(P.x), py = atY(P.y);
+          const awayX = px - centroid[0], awayY = py - centroid[1], n = Math.hypot(awayX, awayY) || 1;
+          placeLabel(text, '#1d4ed8', [
+            [px + awayX / n * 42, py + awayY / n * 42],
+            [px + awayX / n * 58, py + awayY / n * 58],
+            [px + awayX / n * 42, py + awayY / n * 42 - 14],
+            [px + awayX / n * 42, py + awayY / n * 42 + 16],
+            ...around(px, py, 48),
+          [292, 348], [292, 366], [292, 330], [108, 348], [292, 382], [108, 366]
+        ]);
         });
       }
     }
   });
-  geo.points.forEach(p => {
-    if (p.x < x0 || p.x > x1 || p.y < y0 || p.y > y1) return;
-    const lab = geo.labels.find(l => l.n === p.n);
-    out += `<circle cx="${atX(p.x)}" cy="${atY(p.y)}" r="4" fill="#dc2626"/>`;
-    labelAt(atX(p.x) + 10, atY(p.y) - 8, p.n + (lab ? ' ' + lab.text : ''));
-  });
-  out += '</g>';
   return out;
 }
 
