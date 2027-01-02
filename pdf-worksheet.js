@@ -462,7 +462,9 @@
   // Put a new graph where its picture, caption, and Remove button stay clear
   // of other answers and graphs. If the usual size will not fit, use a narrower graph.
   // A finished figure already has its real caption, so keep that height when moving it.
-  function settleGraph(fig, preferX, preferY, useCurrentCaption) {
+  // nearest keeps a moved figure close to where it already sits, so two large figures
+  // are not sent to the top of the page where the upper one can be cut off.
+  function settleGraph(fig, preferX, preferY, useCurrentCaption, nearest) {
     const page = fig.parentNode;
     const tryAt = (x, y) => {
       fig.style.left = x + '%';
@@ -476,12 +478,18 @@
     };
     const scan = () => {
       if (tryAt(preferX, preferY)) return true;
+      const spots = [];
       for (let y = 2; y <= 80; y += 2) {
-        for (let x = 2; x <= 70; x += 2) {
-          if (tryAt(x, y)) return true;
-        }
+        for (let x = 2; x <= 70; x += 2) spots.push([x, y]);
       }
-      return false;
+      if (nearest) {
+        spots.sort((a, b) => {
+          const da = (a[0] - preferX) ** 2 + (a[1] - preferY) ** 2;
+          const db = (b[0] - preferX) ** 2 + (b[1] - preferY) ** 2;
+          return da - db;
+        });
+      }
+      return spots.some(([x, y]) => tryAt(x, y));
     };
     const fit = () => {
       if (scan()) return true;
@@ -518,7 +526,7 @@
       return figs.some(other => other !== fig && other.isConnected && boxesOverlap(box, boxOnPage(page, other)));
     };
     if (!figs.some(fig => fig.graph?.kind === 'geometry' && overlaps(fig))) return;
-    const placeClear = fig => settleGraph(fig, Number(fig.dataset.x) || 0, Number(fig.dataset.y) || 0, true);
+    const placeClear = fig => settleGraph(fig, Number(fig.dataset.x) || 0, Number(fig.dataset.y) || 0, true, true);
     figs.forEach(fig => { if (overlaps(fig)) placeClear(fig); });
     for (let i = 0; i < figs.length; i++) {
       for (let j = i + 1; j < figs.length; j++) {
@@ -533,6 +541,10 @@
         placeClear(later);
       }
     }
+    // Keep each figure, including its caption and Remove button, inside the page after a move.
+    figs.forEach(fig => {
+      if (fig.isConnected) placeGraph(fig, Number(fig.dataset.x) || 0, Number(fig.dataset.y) || 0);
+    });
   }
 
   // Add a graph from the Graph window. It sits near the focused answer when there is one.
